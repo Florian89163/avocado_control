@@ -183,8 +183,8 @@ c = make(grid=600, soc=40, extra={"pv_power_entity": ""}); assert c.pv_entity is
 HT = {"hoymiles_limit_topic": "HM800/ctrl/limit/0"}
 mq = lambda calls: [x[2] for x in calls if x[0] == "mqtt"]
 c = make(soc=50, extra=HT); c.settings.hoymiles_on = True
-d, calls = run(c); assert mq(calls) == ["1600W"], calls                   # Akku nicht voll: volles Limit
-assert c.hoy_last_w == 1600 and c._data_to_save()["hoy_limit_written"] == 1600
+d, calls = run(c); assert mq(calls) == ["1200W"], calls                   # Akku nicht voll: volles Limit
+assert c.hoy_last_w == 1200 and c._data_to_save()["hoy_limit_written"] == 1200
 d, calls = run(c); assert mq(calls) == [], calls                           # unverändert: nicht erneut senden
 c.hass._s["sensor.soc"] = 100; d, calls = run(c)
 assert mq(calls) == ["120W"] and c.hoy_last_w == 120, calls                # Akku voll: Festwert
@@ -194,16 +194,16 @@ coord.monotonic = lambda: t0 + 301; d, calls = run(c)
 assert mq(calls) == ["120W"], calls                                        # Auffrischen nach 5 min (Hoymiles-Neustart)
 coord.monotonic = lambda: t0 + 302; d, calls = run(c); assert mq(calls) == [], calls
 c.enabled = False; d, calls = run(c)
-assert mq(calls) == ["1600W"] and c.hoy_last_w is None, calls              # Regler aus: volles Limit, einmalig
+assert mq(calls) == ["1200W"] and c.hoy_last_w is None, calls              # Regler aus: volles Limit, einmalig
 d, calls = run(c); assert mq(calls) == [], calls
 c.enabled = True; d, calls = run(c); assert mq(calls) == ["120W"], calls
 c.settings.hoymiles_on = False; d, calls = run(c)
-assert mq(calls) == ["1600W"] and c.hoy_last_w is None, calls              # Schalter aus: freigeben
+assert mq(calls) == ["1200W"] and c.hoy_last_w is None, calls              # Schalter aus: freigeben
 c.settings.hoymiles_on = True; c.settings.manual_on = True; run(c)
 d, calls = run(c); assert mq(calls) == [], calls                           # manuell: schon frei, nichts senden
 c = make(soc=100, extra=HT); c.settings.hoymiles_on = True; run(c)
 c.hass._s["sensor.soc"] = "unavailable"; d, calls = run(c)
-assert mq(calls) == ["1600W"], calls                                       # Failsafe (Messwert fehlt): Hoymiles frei
+assert mq(calls) == ["1200W"], calls                                       # Failsafe (Messwert fehlt): Hoymiles frei
 c = make(soc=100, extra=HT); c.settings.hoymiles_on = True; c.dry_run = True
 d, calls = run(c); assert mq(calls) == [] and c.hoy_last_w is None, calls   # Simulation: nichts senden
 c = make(soc=100); c.settings.hoymiles_on = True
@@ -215,5 +215,5 @@ c = make(soc=100, extra=HT); c.settings.hoymiles_on, c.settings.hoy_base_w = Tru
 d, calls = run(c); assert mq(calls) == ["200W"], calls                     # Festwert einstellbar
 # Persistenz: nach HA-Neustart gemerktes Limit -> bei Regler aus wird freigegeben
 c = make(soc=100, extra=HT); c.hoy_last_w = 120; c.enabled = False
-d, calls = run(c); assert mq(calls) == ["1600W"] and c.hoy_last_w is None, calls
+d, calls = run(c); assert mq(calls) == ["1200W"] and c.hoy_last_w is None, calls
 print("Coordinator-Tests OK")
