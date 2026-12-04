@@ -197,7 +197,11 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
                 decision = Decision(IDLE, 0.0, "Manuell: Aus (Gerät autonom)")
                 await self._async_apply(decision, None)
                 return decision
-            if role.direction == CHARGE and soc is not None and self.controller.update_max_soc(s, soc):
+            if soc is None:
+                # Failsafe: ohne SoC weder Max-SoC-Schutz noch Kontrolle über den Ladestand
+                await self.async_release()
+                return Decision(IDLE, 0.0, "Manuell: SoC nicht verfügbar – Fernsteuerung freigegeben")
+            if role.direction == CHARGE and self.controller.update_max_soc(s, soc):
                 decision = Decision(IDLE, 0.0, f"Manuell: Max-SoC ({s.max_soc:.0f} %) erreicht")
                 await self._async_apply(decision, None)
                 return decision

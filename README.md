@@ -22,7 +22,7 @@ Netzladen → Winter-Netzladen im Zeitfenster → Nulleinspeisung → Leerlauf.
 | Totband verwenden | kleine Abweichungen werden nicht nachgeregelt |
 | Änderungsbegrenzung pro Zyklus | begrenzt Sprünge der Sollleistung |
 | Fernsteuerung im Leerlauf freigeben | bei Bedarf 0 gibt der Regler das Gerät wieder frei |
-| Manueller Modus | überschreibt alle Funktionen: gewählter Solakon-Modus mit fester Leistung |
+| Manueller Modus | überschreibt alle Funktionen: gewählter Solakon-Modus mit fester Leistung; ohne gültigen SoC wird die Fernsteuerung freigegeben |
 
 ## Solakon-Modi
 Alle neun Fernsteuer-Modi werden unterstützt. Beim Einrichten ordnest du jedem Modus die passende Option

@@ -124,4 +124,16 @@ c.hass._s["number.devmax"] = 85
 d, calls = run(c); assert not any(x[2] == 85.0 for x in calls), calls              # kein Dauerschreiben
 c.settings.max_soc_on = False; d, calls = run(c); assert ("number", "set_value", 100.0) in calls, calls
 assert c._orig_max_soc is None
+# 13) Manueller Modus ohne SoC -> Failsafe (Freigabe), auch beim Entladen
+for role, opt in (("bat_charge", "Battery Charge"), ("bat_discharge", "Battery Discharge")):
+    c = make(soc=50); c.settings.manual_on, c.settings.manual_role, c.settings.manual_power_w = True, role, 600
+    d, calls = run(c); assert calls[0][2] == opt, calls
+    c.hass._s["sensor.soc"] = "unavailable"
+    d, calls = run(c)
+    assert d.command == "idle" and "SoC nicht verfügbar" in d.reason and calls[0][2] == "Disabled", (d, calls)
+    assert not c.remote_active
+# 14) Options-Flow leert die Max-SoC-Entität ("") -> Gerät wird nicht angefasst
+c = make(soc=50); c.conf["device_max_soc_entity"] = ""
+c.settings.max_soc_on, c.settings.max_soc = True, 85
+d, calls = run(c); assert not any(x[2] == 85.0 for x in calls) and c._orig_max_soc is None, calls
 print("Coordinator-Tests OK")

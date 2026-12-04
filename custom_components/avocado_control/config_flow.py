@@ -99,8 +99,9 @@ class AvocadoOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             data = {k: int(v) for k, v in user_input.items() if k != CONF_MAX_SOC_NUMBER}
-            if user_input.get(CONF_MAX_SOC_NUMBER):
-                data[CONF_MAX_SOC_NUMBER] = user_input[CONF_MAX_SOC_NUMBER]
+            # Immer speichern: ein leeres Feld ("") überschreibt den Wert aus der Einrichtung
+            # (Coordinator führt data und options zusammen), sonst ließe sich die Entität nie entfernen.
+            data[CONF_MAX_SOC_NUMBER] = user_input.get(CONF_MAX_SOC_NUMBER) or ""
             return self.async_create_entry(data=data)
         opts = self.config_entry.options
         schema = vol.Schema(
@@ -124,8 +125,12 @@ class AvocadoOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_MAX_SOC_NUMBER,
                     description={
-                        "suggested_value": opts.get(CONF_MAX_SOC_NUMBER)
-                        or self.config_entry.data.get(CONF_MAX_SOC_NUMBER)
+                        "suggested_value": (
+                            opts[CONF_MAX_SOC_NUMBER]
+                            if CONF_MAX_SOC_NUMBER in opts
+                            else self.config_entry.data.get(CONF_MAX_SOC_NUMBER)
+                        )
+                        or None
                     },
                 ): _entity("number"),
             }

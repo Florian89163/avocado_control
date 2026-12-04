@@ -1,7 +1,7 @@
 {
   "domain": "avocado_control",
   "name": "Avocado 22 Pro Regler",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "documentation": "https://example.invalid/avocado_control",
   "issue_tracker": "https://example.invalid/avocado_control/issues",
   "codeowners": [],
