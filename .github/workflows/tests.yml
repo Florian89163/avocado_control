@@ -1,0 +1,22 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Syntax prüfen
+        run: python3 -m compileall -q custom_components
+      - name: Regler-Simulation
+        run: python3 tests/sim.py
+      - name: Rollen
+        run: python3 tests/roles_test.py
+      - name: Coordinator (HA-Stubs)
+        run: python3 tests/coordinator_test.py
