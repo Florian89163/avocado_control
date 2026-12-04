@@ -191,6 +191,25 @@ dann zu niedrig. Hält die PV nicht mit (Akku würde liefern), wird 12 Zyklen ni
 Ergebnis: der Akku bleibt ≈ 0 W, das Auto bekommt die PV. Attribute am Wallbox-Schalter:
 `pv_an_wallbox_w`, `akku_voll`; Status-Zusatz „– Akku voll: PV an die Wallbox“.
 
+## 11b. Hoymiles-Limit (Ahoy-DTU) – in Arbeit
+
+**Stand:** Logik im Controller und in der Simulation fertig und getestet; die Home-Assistant-Anbindung
+(Schalter, Number-Entitäten, Schreiben ins Ahoy-Limit, Dashboard, Übersetzung) fehlt noch.
+
+Ziel: Der Avocado hat Vorrang und ist der feine Regler, der Hoymiles bekommt nur ein Limit (Festwert).
+
+- **Akku nicht voll:** Hoymiles-Limit = *volles Limit* (Standard 1150 W). Avocado und Hoymiles laden zusammen.
+- **Akku voll** (Softstop-Ziel bzw. 100 %, mit Hysterese): Limit sofort auf den **Festwert** (Standard 120 W).
+  Den Rest regelt der Avocado per Nulleinspeisung, zuerst aus seiner eigenen PV.
+- **Reicht die Avocado-PV nicht** (Abgabe > PV, er würde den Akku anzapfen): Der Hoymiles hebt sein Limit
+  in Schritten (*Schrittweite*, Standard 50 W) an, mit Mindestabstand *Abstand zwischen Änderungen*
+  (Standard 3 Zyklen, der Hoymiles ist träge).
+- **Zurück Richtung Festwert:** Speist der Hoymiles länger als *max. Einspeisedauer* (Standard 6 Zyklen) mehr
+  als die *Einspeise-Toleranz* (50 W) ein, wird das Limit schrittweise gesenkt. Zusätzlich eine Probe nach
+  *Rückweg-Probe* Zyklen (Standard 60): Bei voller, abgeregelter PV ist nicht erkennbar, wie viel möglich wäre.
+  Reicht die PV nicht mehr, hebt die Regel oben sofort wieder an (kurzer, kleiner Akku-Bezug).
+- **Ohne Ist- oder PV-Wert** bleibt das Limit stehen. Schalter aus: kein Limit (`None`).
+
 ## 12. Manueller Modus
 
 Schalter *Manueller Modus (überschreibt alles)*. Jeder zugeordnete Solakon-Modus (auch Netz laden/entladen

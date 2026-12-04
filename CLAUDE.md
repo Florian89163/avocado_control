@@ -10,7 +10,7 @@ Nulleinspeisung (PI-Regler), Netzladen bis Ziel-SoC, Winter-Modus (höhere Reser
 Lade-Softstop/Max-SoC (Integration stoppt ihr eigenes Laden; optional auch als Geräte-Limit, Standard aus),
 Wallbox-Ausnahme (optionaler Wallbox-Sensor wird vom Netzbezug abgezogen, erlaubter Akku-Anteil, optional „Akku zuerst“: Überschuss in den Akku, bei vollem Akku PV ans Auto), 
 Überschuss laden (AC-Laden im Modus „Wechselrichter laden“, Stellwert aus der Ist-Leistung, kein PI), PV-Reserve (nach der SoC-Reserve bis zur Zyklus-Schwelle nur PV − Reserve abgeben, PV-Sensor automatisch), manueller Modus, alle 9 Solakon-Modi
-zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
+zuordenbar. In Arbeit (Branch `claude/hoymiles-ahoy-regelung`): Hoymiles-Limit über Ahoy-DTU (MQTT) – Logik in `controller.py`/Simulation fertig, HA-Anbindung fehlt (Schalter `hoymiles_on`, Numbers, Schreiben ins Ahoy-Limit, Dashboard, Übersetzung). Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
 
 ## Aufbau
 - `controller.py` – reine Logik, keine HA-Importe. `Settings` (Dataclass, alle Schalter/Parameter),

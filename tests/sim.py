@@ -284,6 +284,62 @@ d, c, *_ = surplus_run(s2, 300, 900, 10, wallbox=4000)
 assert d.command == IDLE and not c.surplus_active, d                           # Schalter aus: Hoymiles ans Auto
 print("Wallbox Akku zuerst OK")
 
+# 7g) Hoymiles-Limit (Ahoy): Akku voll -> Festwert, reicht die Solakon-PV nicht -> Hoymiles hebt an
+class HoyPlant:
+    """Haus + Hoymiles (folgt dem Limit mit 1 Zyklus Verzögerung) + voller Solakon (PV auf Abgabe abgeregelt)."""
+
+    def __init__(self, s, c=None, soc=100.0):
+        self.s, self.c, self.soc = s, c or Controller(), soc
+        self.out, self.limit, self.hoy, self.grid, self.draw = 0.0, s.hoy_max_w, 0.0, 0.0, 0.0
+        self.grids, self.draws = [], []
+
+    def run(self, load, hoy_avail, pv_avail, cycles, soc=None):
+        soc = self.soc if soc is None else soc
+        for _ in range(cycles):
+            self.hoy = min(self.limit, hoy_avail)
+            pv = min(pv_avail, self.out)
+            self.draw = self.out - pv                       # > 0: Akku entlädt
+            self.grid = load - self.hoy - self.out
+            d = self.c.step(self.s, self.grid, soc, time(12, 0), 5, actual_w=self.out, pv_w=pv)
+            self.out = d.power_w if d.command == DISCHARGE else 0.0
+            if self.c.hoy_limit_w is not None:
+                self.limit = self.c.hoy_limit_w
+            self.grids.append(self.grid)
+            self.draws.append(self.draw)
+        return self
+
+
+sh = Settings(); sh.hoymiles_on = True
+pl = HoyPlant(sh)
+pl.run(300, 1000, 400, 1)
+assert pl.c.hoy_limit_w == sh.hoy_base_w, pl.c.hoy_limit_w                    # gerade voll: sofort Festwert
+pl.run(300, 1000, 400, 60)
+assert pl.c.hoy_limit_w == sh.hoy_base_w and max(pl.draws[-30:]) <= 20, (pl.c.hoy_limit_w, pl.draws[-1])  # Solakon-PV deckt den Rest
+pl.run(900, 1000, 400, 80)                                                       # Last steigt, Solakon-PV reicht nicht
+assert 440 <= pl.c.hoy_limit_w <= 560, pl.c.hoy_limit_w                         # Hoymiles hebt an (≈ 900 − 400)
+assert max(pl.draws[-20:]) <= 60, max(pl.draws[-20:])                           # Akku praktisch nicht angezapft
+pl.run(300, 1000, 400, 60)                                                       # Last sinkt wieder: Einspeisung nur kurz
+assert pl.c.hoy_limit_w <= 400, pl.c.hoy_limit_w                                # Limit wird gesenkt (Last 300 W + Toleranz)
+exp = sum(1 for g in pl.grids[-60:] if g < -sh.hoy_export_w)
+assert exp <= 25, exp                                                            # Einspeisen dauert nicht ewig
+assert pl.grid >= -sh.hoy_export_w - 1, pl.grid                                  # am Ende höchstens die Toleranz
+lim = pl.c.hoy_limit_w
+pl.run(300, 1000, 400, 130)
+assert pl.c.hoy_limit_w < lim and max(pl.draws[-30:]) <= 60, (pl.c.hoy_limit_w, lim)   # Rückweg Richtung Festwert (Probe)
+pl2 = HoyPlant(sh, soc=50.0); pl2.run(300, 1000, 400, 20)
+assert pl2.c.hoy_limit_w == sh.hoy_max_w, pl2.c.hoy_limit_w                    # Akku nicht voll: volle Leistung
+pl.run(300, 1000, 400, 5, soc=80)
+assert pl.c.hoy_limit_w == sh.hoy_max_w, pl.c.hoy_limit_w                      # wieder lade-bar: zurück auf voll
+off = Settings(); pl3 = HoyPlant(off); pl3.run(300, 1000, 400, 20)
+assert pl3.c.hoy_limit_w is None, pl3.c.hoy_limit_w                            # Schalter aus: kein Limit
+c4 = Controller()
+c4.step(sh, 0.0, 100.0, time(12, 0), 5, actual_w=None, pv_w=None)
+assert c4.hoy_limit_w == sh.hoy_base_w
+for _ in range(20):
+    c4.step(sh, 300.0, 100.0, time(12, 0), 5, actual_w=None, pv_w=None)
+assert c4.hoy_limit_w == sh.hoy_base_w, c4.hoy_limit_w                         # ohne Ist/PV bleibt das Limit stehen
+print("Hoymiles-Limit OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

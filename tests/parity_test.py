@@ -33,7 +33,7 @@ cases.forEach(function(c){
   var s=Object.assign({},c.settings),k=new Controller(),res=[];
   c.steps.forEach(function(st){
     var d=k.step(s,st.grid,st.soc,st.hour,5,st.wb,st.act,st.pv);
-    res.push([d.cmd,d.p]);
+    res.push([d.cmd,d.p,k.hoyLimit]);
   });
   out.push(res);
 });
@@ -43,7 +43,7 @@ console.log(JSON.stringify(out));
 rng = random.Random(42)
 BOOLS = ["zero_export_on", "grid_charge_on", "winter_on", "winter_grid_charge_on", "soc_reserve_on",
          "max_soc_on", "deadband_on", "rate_limit_on", "idle_release_on", "wallbox_exclude_on",
-         "surplus_on", "pv_reserve_on", "wallbox_battery_first_on"]
+         "surplus_on", "pv_reserve_on", "wallbox_battery_first_on", "hoymiles_on"]
 
 
 def make_case():
@@ -52,6 +52,8 @@ def make_case():
         setattr(s, b, rng.random() < 0.5)
     s.zero_export_on = rng.random() < 0.9
     s.max_soc = rng.choice([80.0, 90.0, 95.0, 100.0])
+    s.hoy_base_w = rng.choice([0.0, 120.0, 300.0])
+    s.hoy_step_w = rng.choice([20.0, 50.0])
     s.target_grid_w = rng.choice([-30.0, 0.0, 20.0])
     s.wallbox_battery_w = rng.choice([0.0, 200.0])
     steps = []
@@ -75,7 +77,7 @@ def py_run(s, steps):
     for st in steps:
         h = int(st["hour"])
         d = c.step(s, st["grid"], st["soc"], time(h, int((st["hour"] - h) * 60)), 5.0, st["wb"], st["act"], st["pv"])
-        res.append([d.command, d.power_w])
+        res.append([d.command, d.power_w, c.hoy_limit_w])
     return res
 
 
@@ -103,12 +105,17 @@ bad = 0
 for i, (s, steps) in enumerate(cases):
     py = py_run(s, steps)
     for n, (a, b) in enumerate(zip(py, js[i])):
-        if a[0] != b[0] or abs(a[1] - b[1]) > 0.11:
+        if a[0] != b[0] or abs(a[1] - b[1]) > 0.11 or (a[2] is None) != (b[2] is None) \
+                    or (a[2] is not None and abs(a[2] - b[2]) > 0.01):
             bad += 1
             if bad <= 5:
                 print(f"Abweichung Fall {i} Schritt {n}: Python {a} / JS {b}")
                 print("  Eingabe:", steps[n])
                 print("  Schalter:", {k: v for k, v in s.to_dict().items() if v is True})
             break
+import os
+if os.environ.get("PARITY_STATS"):
+    allv = [r[2] for s, st in cases for r in py_run(s, st) if r[2] is not None]
+    print("Hoymiles-Werte:", len(allv), "davon Festwert-/Zwischenstufen:", sum(1 for v in allv if v < 1150))
 print(f"parity_test: {len(cases)} Fälle, {bad} Abweichungen")
 sys.exit(1 if bad else 0)
