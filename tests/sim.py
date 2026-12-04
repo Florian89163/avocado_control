@@ -65,6 +65,14 @@ assert d.command == IDLE
 s = Settings(grid_charge_power_w=900)
 g, p, d = run("Netzladen 900 W", MODE_GRID, [300] * 12, soc=40, s=s)
 assert d.command == CHARGE and d.power_w == 900
+# Netzladen nie über der AC-Grenze des Geräts (1200 W), auch bei alten gespeicherten Werten
+s = Settings(); s.update_from_dict({"grid_charge_power_w": 1800, "max_charge_w": 2200})
+assert s.grid_charge_power_w == 1200 and s.max_charge_w == 1200
+s = Settings(); s.update_from_dict({"manual_power_w": 2200})
+assert s.manual_power_w == 1200
+s = Settings(grid_charge_power_w=1800, max_charge_w=2200)
+g, p, d = run("Netzladen 1800 W angefordert", MODE_GRID, [300] * 4, soc=40, s=s)
+assert d.command == CHARGE and d.power_w == 1200, d
 
 # 5) Netzladen fertig -> Nulleinspeisung
 g, p, d = run("Netzladen -> Ziel erreicht", MODE_GRID, [400] * 30, soc=79.9)

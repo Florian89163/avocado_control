@@ -48,3 +48,4 @@ Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** �
 | 0.8.1 | PV-Reserve (Akku schonen) |
 | 0.8.2 | Ziel-Netzwert auch negativ (leicht einspeisen) |
 | 0.8.3 | Wallbox: Solarstrom erst in den Akku („Akku zuerst“) |
+| 0.8.4 | Max. Ladeleistung, Netzladen- und manuelle Leistung auf 1200 W begrenzt (Grenze der Fernsteuer-Leistung) |

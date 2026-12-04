@@ -68,7 +68,7 @@ class Settings:
     pv_reserve_soc: float = 60.0  # ab diesem SoC wieder voll entladen (bis zur SoC-Reserve)
     pv_reserve_w: float = 50.0  # so viel PV bleibt im Schonbetrieb für den Akku
     # --- Netzladen ---------------------------------------------------------
-    max_charge_w: float = 1200.0
+    max_charge_w: float = 1200.0  # Obergrenze für Netz- und Überschussladen (Gerät: max. 1200 W AC)
     grid_charge_power_w: float = 1000.0
     grid_charge_target_soc: float = 80.0
     # --- Überschuss laden (AC) ----------------------------------------------
@@ -102,6 +102,10 @@ class Settings:
             elif isinstance(cur, bool):
                 v = bool(v)
             setattr(self, f.name, v)
+        # Ältere Versionen erlaubten bis 2200 W; Fernsteuer-Leistung und AC-Laden des Geräts: max. 1200 W
+        self.max_charge_w = min(self.max_charge_w, DEVICE_MAX_CHARGE_W)
+        self.grid_charge_power_w = min(self.grid_charge_power_w, DEVICE_MAX_CHARGE_W)
+        self.manual_power_w = min(self.manual_power_w, DEVICE_MAX_CHARGE_W)  # Fernsteuer-Leistung: max. 1200 W
 
 
 @dataclass(frozen=True)
@@ -301,7 +305,7 @@ class Controller:
             return None
 
         self.soc_blocked = False
-        power = min(s.grid_charge_power_w, s.max_charge_w)
+        power = min(s.grid_charge_power_w, s.max_charge_w, DEVICE_MAX_CHARGE_W)
         return self._set(CHARGE, round(power), f"Netzladen bis {target:.0f} %")
 
     # ------------------------------------------------------- Überschuss laden (AC)

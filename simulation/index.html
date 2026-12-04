@@ -183,7 +183,7 @@ Controller.prototype.gridCharge=function(s,soc,target){
   if(this.done){if(soc<target-s.soc_hysteresis)this.done=false;else return null;}
   else if(soc>=target){this.done=true;return null;}
   this.blocked=false;
-  return this.set('charge',Math.round(Math.min(s.grid_charge_power_w,s.max_charge_w)),'Netzladen bis '+Math.round(target)+' %');
+  return this.set('charge',Math.round(Math.min(s.grid_charge_power_w,s.max_charge_w,1200)),'Netzladen bis '+Math.round(target)+' %');
 };
 Controller.prototype.rs=function(t){if(this.pvLim)t+=" – PV-Reserve: max. "+Math.round(this.pvCap)+" W (nur PV)";if(this.wbPv>0)t+=" – Akku voll: PV an die Wallbox";return t;};
 Controller.prototype.zero=function(s,grid,soc,minSoc,maxD,dt){
@@ -257,8 +257,8 @@ pr(z,S,"pv_reserve_soc","PV-Reserve: voll entladen ab",15,100,1,"%");
 pr(z,S,"pv_reserve_w","PV-Reserve: Ladereserve",0,500,10,"W");
 var g=$('p-grid');
 pr(g,S,'grid_charge_target_soc','Ziel-SoC',10,100,1,'%');
-pr(g,S,'grid_charge_power_w','Ladeleistung',50,2200,10,'W');
-pr(g,S,'max_charge_w','Max. Ladeleistung',50,2200,10,'W');
+pr(g,S,'grid_charge_power_w','Ladeleistung',50,1200,10,'W');
+pr(g,S,'max_charge_w','Max. Ladeleistung',50,1200,10,'W');
 pr(g,S,'surplus_max_w','Überschuss: max. Ladeleistung',50,1200,10,'W');
 pr(g,S,'surplus_offset_w','Überschuss: Ziel-Netzwert',-200,50,5,'W');
 pr(g,S,'surplus_hysteresis_w','Überschuss: Hysterese',10,200,5,'W');
@@ -272,7 +272,7 @@ pr(w,S,'winter_window_end','Netzladen bis',0,23.5,0.5,'',hh);
 
 (function(){
   var mp=$('man-pw');
-  var i=document.createElement('input');i.type='range';i.min=0;i.max=2200;i.step=10;i.value=S.manual_power_w;
+  var i=document.createElement('input');i.type='range';i.min=0;i.max=1200;i.step=10;i.value=S.manual_power_w;
   var v=document.createElement('span');v.className='v';v.textContent=S.manual_power_w+' W';
   i.addEventListener('input',function(){S.manual_power_w=+i.value;v.textContent=i.value+' W';});
   mp.appendChild(i);mp.appendChild(v);

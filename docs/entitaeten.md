@@ -79,8 +79,8 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | Entität | Name | Bereich | Std. | Erklärung |
 |---|---|---|---|---|
 | `number.avocado_grid_charge_target_soc` | Netzladen: Ziel-SoC | 10…100 % | 80 | bis hierhin laden |
-| `number.avocado_grid_charge_power_w` | Netzladen: Ladeleistung | 50…2200 W | 1000 | feste Ladeleistung (auch Winter-Netzladen) |
-| `number.avocado_max_charge_w` | Max. Ladeleistung | 50…2200 W | 1200 | Obergrenze für Netz- und Überschussladen |
+| `number.avocado_grid_charge_power_w` | Netzladen: Ladeleistung | 50…1200 W | 1000 | feste Ladeleistung (auch Winter-Netzladen) |
+| `number.avocado_max_charge_w` | Max. Ladeleistung | 50…1200 W | 1200 | Obergrenze für Netz- und Überschussladen (nicht PV-Laden, nicht manuell); Gerät max. 1200 W AC |
 
 ### Überschuss laden (AC)
 | Entität | Name | Bereich | Std. | Erklärung |
@@ -105,7 +105,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 ### Manuell
 | Entität | Name | Bereich | Std. | Erklärung |
 |---|---|---|---|---|
-| `number.avocado_manual_power_w` | Manuelle Leistung | 0…2200 W | 0 | Leistung im manuellen Modus (Richtung aus dem Modus) |
+| `number.avocado_manual_power_w` | Manuelle Leistung | 0…1200 W | 0 | Leistung im manuellen Modus (Richtung aus dem Modus); die Fernsteuer-Leistung des Solakon nimmt max. 1200 W an |
 
 ## Auswahl (select)
 

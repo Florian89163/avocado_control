@@ -25,7 +25,7 @@ class Spec:
 
 
 SPECS = (
-    Spec("manual_power_w", "Manuelle Leistung", 0, 2200, 10, W),
+    Spec("manual_power_w", "Manuelle Leistung", 0, 1200, 10, W),
     # Nulleinspeisung
     Spec("target_grid_w", "Ziel-Netzwert (negativ = Einspeisung)", -200, 200, 5, W),
     Spec("deadband_w", "Totband", 0, 100, 1, W),
@@ -44,8 +44,8 @@ SPECS = (
     Spec("pv_reserve_w", "PV-Reserve: Ladereserve", 0, 500, 10, W),
     # Netzladen
     Spec("grid_charge_target_soc", "Netzladen: Ziel-SoC", 10, 100, 1, PERCENTAGE),
-    Spec("grid_charge_power_w", "Netzladen: Ladeleistung", 50, 2200, 10, W),
-    Spec("max_charge_w", "Max. Ladeleistung", 50, 2200, 10, W),
+    Spec("grid_charge_power_w", "Netzladen: Ladeleistung", 50, 1200, 10, W),
+    Spec("max_charge_w", "Max. Ladeleistung", 50, 1200, 10, W),
     # Überschuss laden (AC)
     Spec("surplus_max_w", "Überschuss: max. Ladeleistung", 50, 1200, 10, W),
     Spec("surplus_offset_w", "Überschuss: Ziel-Netzwert", -200, 50, 5, W),

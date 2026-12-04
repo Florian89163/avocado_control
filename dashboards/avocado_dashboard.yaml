@@ -659,7 +659,7 @@ views:
               columns: 12
           - type: tile
             entity: number.avocado_max_charge_w
-            name: Max. Ladeleistung (alle Ladearten)
+            name: Max. Ladeleistung (Netz + Überschuss)
             icon: mdi:battery-arrow-up
             features:
               - type: numeric-input
