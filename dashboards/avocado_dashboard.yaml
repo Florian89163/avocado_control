@@ -536,6 +536,21 @@ views:
             content: >
               An: Der Regler zieht die Wallbox vom Netzbezug ab, der Akku deckt nur das Haus. Mit dem Schieber
               darfst du dem Auto trotzdem bis zu so viel Watt aus dem Akku geben. Aus: Der Akku hilft beim Laden voll mit.
+          - type: tile
+            entity: switch.avocado_wallbox_battery_first_on
+            name: Solarstrom erst in den Akku
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: markdown
+            text_only: true
+            content: >
+              Lädt die Wallbox, geht der Solarüberschuss zuerst in den Akku (mit „Überschuss laden“ auch der
+              Hoymiles per AC), das Auto lädt so lange aus dem Netz. Ist der Akku voll, gibt der Solakon seine
+              PV ans Auto ab – ohne den Akku zu entladen. Gerade an die Wallbox:
+              **{{ state_attr('switch.avocado_wallbox_exclude_on', 'pv_an_wallbox_w') | int(0) }} W**.
 
       # ---- Überschuss laden (AC)
       - type: grid

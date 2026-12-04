@@ -243,6 +243,39 @@ d, c = pv_run(s, 300, 400, 60, soc=50)
 assert d.command == DISCHARGE and abs(d.power_w - 350) <= 20, d
 print("Negativer Ziel-Netzwert OK")
 
+# 7f) Wallbox: Solarstrom erst in den Akku ("Akku zuerst")
+s = Settings(); s.surplus_on = True; s.wallbox_battery_first_on = True
+d, c, *_ = surplus_run(s, 300, 900, 30, wallbox=4000)
+assert d.command == CHARGE and c.surplus_active and abs(d.power_w - 570) <= 20, d   # Hoymiles-Überschuss in den Akku
+
+def full_run(s, house, wallbox, avail, cycles, soc=100.0, c=None):
+    """Akku voll: das Gerät regelt die PV auf die Abgabe ab (gemessene PV = min(verfügbar, Abgabe))."""
+    c = c or Controller()
+    out, d, bat = 0.0, None, []
+    for _ in range(cycles):
+        pv = min(avail, out)
+        d = c.step(s, house + wallbox - out, soc, time(12, 0), 5, wallbox_w=wallbox, actual_w=out, pv_w=pv)
+        out = d.power_w if d.command == DISCHARGE else 0.0
+        bat.append(out - min(avail, out))  # > 0: Akku entlädt
+    return d, c, bat
+
+d, c, bat = full_run(s, 300, 4000, 700, 120)
+assert c.battery_full and c.wallbox_pv_w > 0 and 680 <= d.power_w <= 760, d   # PV ans Auto statt abregeln
+assert max(bat[-40:]) <= 60, max(bat[-40:])                                   # Akku liefert praktisch nichts
+assert "PV an die Wallbox" in d.reason, d
+d, c, _ = full_run(s, 300, 4000, 2000, 120)
+assert 780 <= d.power_w <= 800, d                                              # höchstens max. Entladeleistung
+d, c, _ = full_run(s, 300, 4000, 700, 60, soc=50)
+assert not c.battery_full and c.wallbox_pv_w == 0 and abs(d.power_w - 280) <= 20, d   # Akku nicht voll: nur Haus
+d, c, _ = full_run(s, 300, 0, 700, 60)
+assert c.wallbox_pv_w == 0 and abs(d.power_w - 280) <= 20, d                  # ohne Wallbox wie bisher
+s2 = Settings(); s2.surplus_on = True
+d, c, _ = full_run(s2, 300, 4000, 700, 60)
+assert c.wallbox_pv_w == 0 and abs(d.power_w - 280) <= 20, d                  # Schalter aus: wie bisher
+d, c, *_ = surplus_run(s2, 300, 900, 10, wallbox=4000)
+assert d.command == IDLE and not c.surplus_active, d                           # Schalter aus: Hoymiles ans Auto
+print("Wallbox Akku zuerst OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

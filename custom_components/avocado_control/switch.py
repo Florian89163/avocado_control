@@ -26,6 +26,7 @@ SWITCHES = (
     ("s", "rate_limit_on", "Änderungsbegrenzung pro Zyklus", "mdi:speedometer-slow"),
     ("s", "idle_release_on", "Fernsteuerung im Leerlauf freigeben", "mdi:hand-back-left"),
     ("s", "wallbox_exclude_on", "Wallbox nicht aus dem Akku laden", "mdi:car-electric"),
+    ("s", "wallbox_battery_first_on", "Wallbox: Solarstrom erst in den Akku", "mdi:battery-charging-high"),
     ("s", "surplus_on", "Überschuss laden (AC)", "mdi:solar-power-variant"),
     ("s", "pv_reserve_on", "PV-Reserve (Akku schonen)", "mdi:solar-power"),
 )
@@ -56,7 +57,12 @@ class AvocadoSwitch(AvocadoEntity, SwitchEntity):
     def extra_state_attributes(self) -> dict | None:
         c = self.coordinator
         if self._key == "wallbox_exclude_on":
-            return {"wallbox_entitaet": c.wallbox_entity, "wallbox_leistung_w": c.wallbox_w}
+            return {
+                "wallbox_entitaet": c.wallbox_entity,
+                "wallbox_leistung_w": c.wallbox_w,
+                "pv_an_wallbox_w": c.controller.wallbox_pv_w,
+                "akku_voll": c.controller.battery_full,
+            }
         if self._key == "surplus_on":
             return {
                 "ist_leistung_entitaet": c.actual_entity,

@@ -24,6 +24,8 @@ DISCHARGE = "discharge"
 MAX_KI_DT = 0.8  # Schutz: ki*dt darf nie größer werden (Stabilität bei langen Intervallen)
 DEVICE_MAX_CHARGE_W = 1200.0  # AC-Ladegrenze des Solakon ONE
 RAMP_TOLERANCE_W = 15.0  # Ist-Ladeleistung so weit unter dem Sollwert = Gerät fährt noch hoch
+PV_PROBE_W = 50.0  # Akku voll + Wallbox: so viel über der gemessenen PV anfordern (PV ist dann abgeregelt)
+PROBE_PAUSE_CYCLES = 12  # nach einer Probe, bei der die PV nicht mithielt, so viele Zyklen nicht erneut proben
 
 
 @dataclass
@@ -42,6 +44,7 @@ class Settings:
     wallbox_exclude_on: bool = True  # Wallbox-Leistung aus dem Netzwert herausrechnen (Akku lädt nicht ins Auto)
     surplus_on: bool = False  # Überschuss (Einspeisung) per AC-Laden in den Akku
     pv_reserve_on: bool = False  # PV-Reserve: unter der Zyklus-Schwelle nur PV weitergeben (Akku schonen)
+    wallbox_battery_first_on: bool = False  # Wallbox lädt: Solarstrom erst in den Akku, bei vollem Akku PV ans Auto
     # --- Solakon-Modi je Funktion + manueller Modus ------------------------
     discharge_role: str = "inv_discharge_pv"  # Modus für die Nulleinspeisung
     charge_role: str = "inv_charge_pv"  # Modus für das Netzladen
@@ -141,6 +144,9 @@ class Controller:
         self.surplus_headroom_w = 0.0  # so viel AC-Ladeleistung könnte der Akku noch zusätzlich aufnehmen
         self.pv_reserve_limited = False  # Entladung gerade auf PV − Reserve begrenzt
         self.pv_reserve_cap_w: float | None = None  # zuletzt gültige Obergrenze im Schonbetrieb
+        self.battery_full = False  # Akku voll (Softstop bzw. 100 %), mit Hysterese – für "Akku zuerst"
+        self.wallbox_pv_w = 0.0  # so viel PV gibt der Solakon gerade zusätzlich an die Wallbox ab
+        self._probe_wait = 0
 
     def update_pv_cycle(self, s: Settings, soc: float) -> bool:
         """Entladezyklus nachführen; True = volle Entladung erlaubt.
@@ -206,11 +212,18 @@ class Controller:
         full_cycle = self.update_pv_cycle(s, soc)
         self.pv_reserve_limited = False
         self.pv_reserve_cap_w = None
-        grid_raw = grid_w  # Überschuss laden zählt nur echte Einspeisung (ohne Wallbox-Abzug)
+        grid_raw = grid_w  # Überschuss laden zählt nur echte Einspeisung (ohne Wallbox-Abzug) …
         # Wallbox ausnehmen: der Akku regelt nur auf den Bezug ohne Wallbox (abzüglich erlaubtem Akku-Anteil)
         self.wallbox_excluded_w = self.wallbox_share(s, wallbox_w)
         grid_w -= self.wallbox_excluded_w
         self.surplus_headroom_w = 0.0
+        self.wallbox_pv_w = 0.0
+        full_target = s.max_soc if s.max_soc_on else 100.0
+        if self.battery_full and soc < full_target - s.soc_hysteresis:
+            self.battery_full = False
+        elif soc >= full_target:
+            self.battery_full = True
+        battery_first = s.wallbox_battery_first_on and self.wallbox_excluded_w > 0.0
         if s.grid_charge_on:
             d = self._grid_charge(s, soc, s.grid_charge_target_soc)
             if d:
@@ -227,7 +240,8 @@ class Controller:
                 self.surplus_active = False
                 return d
 
-        d = self._surplus(s, grid_raw, soc, actual_w)
+        # … außer bei "Akku zuerst": dann zählt auch der Solarstrom, den sonst das Auto bekäme
+        d = self._surplus(s, grid_w if battery_first else grid_raw, soc, actual_w)
         if d:
             return d
 
@@ -248,6 +262,27 @@ class Controller:
             if cap < max_discharge:
                 max_discharge = cap
                 self.pv_reserve_limited = True
+        if battery_first and self.battery_full and pv_w is not None:
+            # Akku voll + Wallbox: Solakon darf seine PV (höchstens max. Entladeleistung) auch ans Auto
+            # abgeben, mindestens aber den Hausbedarf. Bei vollem Akku regelt das Gerät die PV auf den
+            # Sollwert ab – deshalb etwas mehr anfordern, solange die PV mithält (Akku liefert dann ~0).
+            own = (
+                max(0.0, actual_w) if actual_w is not None
+                else (self._setpoint if self._cmd == DISCHARGE else 0.0)
+            )
+            house_need = grid_w + own - s.target_grid_w  # Abgabe, die das Haus allein bräuchte
+            if pv_w < own - RAMP_TOLERANCE_W:
+                self._probe_wait = PROBE_PAUSE_CYCLES  # PV hält nicht mit: Grenze gefunden, Akku nicht anzapfen
+                pv_out = pv_w
+            elif self._probe_wait > 0:
+                self._probe_wait -= 1
+                pv_out = pv_w
+            else:
+                pv_out = pv_w + PV_PROBE_W  # PV hält mit (abgeregelt): etwas mehr anfordern
+            pv_out = min(pv_out, max_discharge)
+            extra = _clamp(pv_out - house_need, 0.0, self.wallbox_excluded_w)
+            grid_w += extra
+            self.wallbox_pv_w = round(extra, 1)
         return self._zero_export(s, grid_w, soc, min_soc, max_discharge, dt)
 
     # ------------------------------------------------------------------ Netzladen
@@ -396,5 +431,7 @@ class Controller:
 
     def _reason(self, text: str) -> str:
         if self.pv_reserve_limited:
-            return f"{text} – PV-Reserve: max. {self.pv_reserve_cap_w:.0f} W (nur PV)"
+            text = f"{text} – PV-Reserve: max. {self.pv_reserve_cap_w:.0f} W (nur PV)"
+        if self.wallbox_pv_w > 0.0:
+            text = f"{text} – Akku voll: PV an die Wallbox"
         return text

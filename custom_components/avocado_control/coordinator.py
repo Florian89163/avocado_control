@@ -328,6 +328,9 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             s, grid, soc, dt_util.now().time().replace(microsecond=0), dt, wallbox_w=wallbox, actual_w=actual,
             pv_w=pv,
         )
+        if self.controller.wallbox_pv_w:
+            # Akku voll + Wallbox: der Regler zielt bewusst auf mehr Abgabe (PV ans Auto)
+            self.error_w = round(grid - self.controller.wallbox_excluded_w + self.controller.wallbox_pv_w - s.target_grid_w, 1)
         if self.controller.pv_cycle != self._saved_pv_cycle:
             self._saved_pv_cycle = self.controller.pv_cycle  # Entladezyklus übersteht Neustarts
             self.async_save()

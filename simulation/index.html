@@ -103,7 +103,7 @@ canvas{width:100%;display:block}
 
 <script>
 window.addEventListener('error',function(e){var b=document.getElementById('err');b.style.display='block';b.textContent='Fehler: '+e.message;});
-var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,wallbox_exclude_on:true,surplus_on:false,pv_reserve_on:false,manual_on:false,
+var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,wallbox_exclude_on:true,surplus_on:false,pv_reserve_on:false,wallbox_battery_first_on:false,manual_on:false,
  discharge_role:'inv_discharge_pv',charge_role:'inv_charge_pv',manual_role:'bat_charge',manual_power_w:600,
  target_grid_w:20,deadband_w:15,kp:0.3,ki:0.08,max_step_w:400,max_discharge_w:800,start_import_w:30,idle_cycles:6,min_soc:10,soc_hysteresis:3,wallbox_battery_w:0,max_charge_w:1200,surplus_max_w:800,surplus_offset_w:-30,surplus_hysteresis_w:50,surplus_min_w:50,pv_reserve_soc:60,pv_reserve_w:50,grid_charge_power_w:1000,grid_charge_target_soc:80,winter_min_soc:30,winter_target_soc:60,winter_max_discharge_w:600,winter_window_start:1,winter_window_end:5};
 var ROLES={
@@ -120,7 +120,7 @@ function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function inWindow(h,a,b){if(a===b)return false;if(a<b)return h>=a&&h<b;return h>=a||h<b;}
 
 function Controller(){this.pvCycle=null;this.reset();}
-Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;this.sActive=false;this.sFull=false;this.pvLim=false;this.pvCap=null;};
+Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;this.sActive=false;this.sFull=false;this.pvLim=false;this.pvCap=null;this.bFull=false;this.wbPv=0;this.pw=0;};
 Controller.prototype.flow=function(){return this.cmd==='charge'?this.sp:this.cmd==='discharge'?-this.sp:0;};
 Controller.prototype.set=function(cmd,p,reason){this.cmd=cmd;this.sp=cmd==='idle'?0:p;return{cmd:cmd,p:Math.round(this.sp*10)/10,reason:reason};};
 // PV-Reserve – Port von Controller.update_pv_cycle: true = volle Entladung erlaubt
@@ -132,14 +132,23 @@ Controller.prototype.pvCycleUpd=function(s,soc){
 function wallboxShare(s,wb){return (s.wallbox_exclude_on&&wb!=null)?Math.max(0,wb-Math.max(0,s.wallbox_battery_w)):0;}
 Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
   var d,raw=grid,full=this.pvCycleUpd(s,soc);this.pvLim=false;this.pvCap=null;
-  grid-=wallboxShare(s,wb);
+  this.exc=wallboxShare(s,wb);grid-=this.exc;this.wbPv=0;
+  // Akku zuerst (Port): Voll-Erkennung mit Hysterese (Ladeziel im JS-Port immer 100 %)
+  if(this.bFull&&soc<100-s.soc_hysteresis)this.bFull=false;else if(soc>=100)this.bFull=true;
+  var bf=s.wallbox_battery_first_on&&this.exc>0;
   if(s.grid_charge_on){d=this.gridCharge(s,soc,s.grid_charge_target_soc);if(d){this.sActive=false;return d;}}
   if(s.winter_on&&s.winter_grid_charge_on&&inWindow(hour,s.winter_window_start,s.winter_window_end)){d=this.gridCharge(s,soc,s.winter_target_soc);if(d){this.sActive=false;return d;}}
-  d=this.surplus(s,raw,soc,act);if(d)return d;
+  d=this.surplus(s,bf?grid:raw,soc,act);if(d)return d;
   if(!s.zero_export_on){this.idle=0;return this.set('idle',0,'Nulleinspeisung aus – Leerlauf');}
   var minSoc=s.winter_on?s.winter_min_soc:s.min_soc;
   var maxD=s.winter_on?Math.min(s.max_discharge_w,s.winter_max_discharge_w):s.max_discharge_w;
   if(!full){var cap=pv!=null?Math.max(0,pv-s.pv_reserve_w):0;this.pvCap=Math.round(cap*10)/10;if(cap<maxD){maxD=cap;this.pvLim=true;}}
+  if(bf&&this.bFull&&pv!=null){
+    var own=act!=null?Math.max(0,act):(this.cmd==='discharge'?this.sp:0);
+    var need=grid+own-s.target_grid_w;
+    var pout;if(pv<own-15){this.pw=12;pout=pv;}else if(this.pw>0){this.pw--;pout=pv;}else pout=pv+50;pout=Math.min(pout,maxD);
+    var extra=clamp(pout-need,0,this.exc);grid+=extra;this.wbPv=Math.round(extra*10)/10;
+  }
   return this.zero(s,grid,soc,minSoc,maxD,dt);
 };
 // Überschuss laden (AC) – Port von Controller._surplus (Ladeziel hier immer 100 %, Softstop fehlt im JS-Port)
@@ -176,7 +185,7 @@ Controller.prototype.gridCharge=function(s,soc,target){
   this.blocked=false;
   return this.set('charge',Math.round(Math.min(s.grid_charge_power_w,s.max_charge_w)),'Netzladen bis '+Math.round(target)+' %');
 };
-Controller.prototype.rs=function(t){return this.pvLim?t+" – PV-Reserve: max. "+Math.round(this.pvCap)+" W (nur PV)":t;};
+Controller.prototype.rs=function(t){if(this.pvLim)t+=" – PV-Reserve: max. "+Math.round(this.pvCap)+" W (nur PV)";if(this.wbPv>0)t+=" – Akku voll: PV an die Wallbox";return t;};
 Controller.prototype.zero=function(s,grid,soc,minSoc,maxD,dt){
   if(this.cmd==='charge'){grid-=this.flow();this.cmd='idle';this.sp=0;}
   if(!s.soc_reserve_on)this.blocked=false;
@@ -269,7 +278,7 @@ pr(w,S,'winter_window_end','Netzladen bis',0,23.5,0.5,'',hh);
   mp.appendChild(i);mp.appendChild(v);
 })();
 
-var FUNCS=[['zero_export_on','Nulleinspeisung'],['grid_charge_on','Netzladen'],['winter_on','Winter-Modus'],['winter_grid_charge_on','Winter: Netzladen im Zeitfenster'],['soc_reserve_on','SoC-Reserve beachten'],['deadband_on','Totband verwenden'],['rate_limit_on','Änderungsbegrenzung'],['idle_release_on','Leerlauf freigeben'],['wallbox_exclude_on','Wallbox nicht aus dem Akku laden'],['surplus_on','Überschuss laden (AC)'],['pv_reserve_on','PV-Reserve (Akku schonen)'],['manual_on','Manueller Modus']];
+var FUNCS=[['zero_export_on','Nulleinspeisung'],['grid_charge_on','Netzladen'],['winter_on','Winter-Modus'],['winter_grid_charge_on','Winter: Netzladen im Zeitfenster'],['soc_reserve_on','SoC-Reserve beachten'],['deadband_on','Totband verwenden'],['rate_limit_on','Änderungsbegrenzung'],['idle_release_on','Leerlauf freigeben'],['wallbox_exclude_on','Wallbox nicht aus dem Akku laden'],['wallbox_battery_first_on','Wallbox: Solarstrom erst in den Akku'],['surplus_on','Überschuss laden (AC)'],['pv_reserve_on','PV-Reserve (Akku schonen)'],['manual_on','Manueller Modus']];
 var fbox=$('funcs');
 FUNCS.forEach(function(f){var b=document.createElement('button');b.textContent=f[1];b.dataset.k=f[0];b.addEventListener('click',function(){S[f[0]]=!S[f[0]];refreshUI();});fbox.appendChild(b);});
 function fillSel(id,key,keys){var el=$(id);keys.forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=ROLES[k].label;el.appendChild(o);});el.value=S[key];el.addEventListener('change',function(){S[key]=el.value;});}
