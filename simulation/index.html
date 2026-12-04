@@ -107,7 +107,7 @@ canvas{width:100%;display:block}
 window.addEventListener('error',function(e){var b=document.getElementById('err');b.style.display='block';b.textContent='Fehler: '+e.message;});
 var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,wallbox_exclude_on:true,surplus_on:false,hoymiles_on:false,max_soc_on:false,max_soc:95,pv_reserve_on:false,wallbox_battery_first_on:false,manual_on:false,
  discharge_role:'inv_discharge_pv',charge_role:'inv_charge_pv',manual_role:'bat_charge',manual_power_w:600,
- target_grid_w:20,deadband_w:15,kp:0.3,ki:0.08,max_step_w:400,max_discharge_w:800,start_import_w:30,idle_cycles:6,min_soc:10,soc_hysteresis:3,wallbox_battery_w:0,max_charge_w:1200,surplus_max_w:800,surplus_offset_w:-30,surplus_hysteresis_w:50,surplus_min_w:50,hoy_max_w:1150,hoy_base_w:120,hoy_step_w:50,hoy_interval_cycles:3,hoy_retry_cycles:60,hoy_export_w:50,hoy_export_cycles:6,pv_reserve_soc:60,pv_reserve_w:50,grid_charge_power_w:1000,grid_charge_target_soc:80,winter_min_soc:30,winter_target_soc:60,winter_max_discharge_w:600,winter_window_start:1,winter_window_end:5};
+ target_grid_w:20,deadband_w:15,kp:0.3,ki:0.08,max_step_w:400,max_discharge_w:800,start_import_w:30,idle_cycles:6,min_soc:10,soc_hysteresis:3,wallbox_battery_w:0,max_charge_w:1200,surplus_max_w:800,surplus_offset_w:-30,surplus_hysteresis_w:50,surplus_min_w:50,hoy_max_w:1600,hoy_base_w:120,hoy_step_w:50,hoy_interval_cycles:3,hoy_retry_cycles:60,hoy_export_w:50,hoy_export_cycles:6,pv_reserve_soc:60,pv_reserve_w:50,grid_charge_power_w:1000,grid_charge_target_soc:80,winter_min_soc:30,winter_target_soc:60,winter_max_discharge_w:600,winter_window_start:1,winter_window_end:5};
 var ROLES={
  disabled:{label:'Aus (Gerät autonom)',dir:null,pi:false},
  inv_discharge_pv:{label:'Wechselrichter entladen (PV-Priorität)',dir:'discharge',pi:true},
@@ -297,7 +297,7 @@ pr(g,S,'surplus_offset_w','Überschuss: Ziel-Netzwert',-200,50,5,'W');
 pr(g,S,'surplus_hysteresis_w','Überschuss: Hysterese',10,200,5,'W');
 pr(g,S,'surplus_min_w','Überschuss: Mindestleistung',0,300,10,'W');
 var hp=$('p-hoy');
-pr(hp,S,'hoy_max_w','Hoymiles: volles Limit',200,1500,10,'W');
+pr(hp,S,'hoy_max_w','Hoymiles: volles Limit',200,2000,10,'W');
 pr(hp,S,'hoy_base_w','Hoymiles: Festwert bei vollem Akku',0,600,10,'W');
 pr(hp,S,'hoy_step_w','Hoymiles: Schrittweite',10,200,10,'W');
 pr(hp,S,'hoy_interval_cycles','Hoymiles: Abstand zwischen Änderungen',1,10,1,'Zyklen');

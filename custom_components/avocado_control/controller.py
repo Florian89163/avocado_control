@@ -72,7 +72,7 @@ class Settings:
     pv_reserve_soc: float = 60.0  # ab diesem SoC wieder voll entladen (bis zur SoC-Reserve)
     pv_reserve_w: float = 50.0  # so viel PV bleibt im Schonbetrieb für den Akku
     # --- Hoymiles-Limit (Ahoy-DTU) -------------------------------------------
-    hoy_max_w: float = 1150.0  # volles Limit, solange der Akku laden kann
+    hoy_max_w: float = 1600.0  # volles Limit (Nennleistung des Hoymiles), solange der Akku laden kann
     hoy_base_w: float = 120.0  # Festwert bei vollem Akku
     hoy_step_w: float = 50.0  # Schrittweite beim Anheben/Absenken
     hoy_interval_cycles: float = 3.0  # Mindestabstand zwischen zwei Limit-Änderungen (Hoymiles ist träge)

@@ -199,7 +199,7 @@ Konfigurieren-Dialog (z. B. `HM800/ctrl/limit/0`), Payload z. B. `600W` – abso
 
 Ziel: Der Avocado hat Vorrang und ist der feine Regler, der Hoymiles bekommt nur ein Limit (Festwert).
 
-- **Akku nicht voll:** Hoymiles-Limit = *volles Limit* (Standard 1150 W). Avocado und Hoymiles laden zusammen.
+- **Akku nicht voll:** Hoymiles-Limit = *volles Limit* (Standard 1600 W). Avocado und Hoymiles laden zusammen.
 - **Akku voll** (Softstop-Ziel bzw. 100 %, mit Hysterese): Limit sofort auf den **Festwert** (Standard 120 W).
   Den Rest regelt der Avocado per Nulleinspeisung, zuerst aus seiner eigenen PV.
 - **Reicht die Avocado-PV nicht** (Abgabe > PV, er würde den Akku anzapfen): Der Hoymiles hebt sein Limit

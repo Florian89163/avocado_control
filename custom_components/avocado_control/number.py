@@ -52,7 +52,7 @@ SPECS = (
     Spec("surplus_hysteresis_w", "Überschuss: Hysterese", 10, 200, 5, W),
     Spec("surplus_min_w", "Überschuss: Mindestleistung", 0, 300, 10, W),
     # Hoymiles-Limit (Ahoy)
-    Spec("hoy_max_w", "Hoymiles: volles Limit", 100, 1500, 10, W),
+    Spec("hoy_max_w", "Hoymiles: volles Limit", 100, 2000, 10, W),
     Spec("hoy_base_w", "Hoymiles: Festwert bei vollem Akku", 0, 600, 10, W),
     Spec("hoy_step_w", "Hoymiles: Schrittweite", 10, 200, 10, W),
     Spec("hoy_interval_cycles", "Hoymiles: Abstand zwischen Änderungen (Zyklen)", 1, 10, 1, None),

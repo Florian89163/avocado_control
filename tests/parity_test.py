@@ -116,6 +116,6 @@ for i, (s, steps) in enumerate(cases):
 import os
 if os.environ.get("PARITY_STATS"):
     allv = [r[2] for s, st in cases for r in py_run(s, st) if r[2] is not None]
-    print("Hoymiles-Werte:", len(allv), "davon Festwert-/Zwischenstufen:", sum(1 for v in allv if v < 1150))
+    print("Hoymiles-Werte:", len(allv), "davon Festwert-/Zwischenstufen:", sum(1 for v in allv if v < 1600))
 print(f"parity_test: {len(cases)} Fälle, {bad} Abweichungen")
 sys.exit(1 if bad else 0)
