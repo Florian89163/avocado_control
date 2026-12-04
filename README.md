@@ -66,12 +66,13 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
 `dashboards/avocado_dashboard.yaml` ist ein Dashboard mit vier Tabs:
 - **Übersicht** – Kennzahlen (Akku, Netz, PV, Haus, Wallbox), Hauptschalter, Status und Hinweise, die nur erscheinen,
   wenn sie zutreffen (Regler aus, Simulation, Messwerte fehlen, Batterie kalt, Wallbox zieht aus dem Akku, Reserve,
-  Softstop), Energiefluss, Soll/Ist und die aktiven Akku-Grenzen.
+  Softstop), die wichtigsten Einstellungen (Min./Max. SoC, Entladeleistung, Überschuss laden und dessen
+  Ladeleistung), Energiefluss und Soll/Ist.
 - **Einstellungen** – je Funktion ein Block: Schalter oben, darunter alle Werte, immer sichtbar und direkt mit +/−
   oder Schieber einstellbar (Nulleinspeisung, Akku-Grenzen mit Reserve und Lade-Softstop, Wallbox, Überschuss laden,
   Netzladen, Winter, Manuell).
 - **Verlauf** – Netz, Soll, Akku, Wechselrichter und SoC der letzten 6 h; Tagesverlauf PV/Akku/Wallbox; Zustände.
-- **Experte** – PI-Tuning mit Regelabweichungs-Diagramm, Solakon-Modi, Leerlauf-Freigabe, Solakon-Rohwerte
+- **Experte** – Simulation (Testbetrieb), PI-Tuning mit Regelabweichungs-Diagramm, Solakon-Modi, Leerlauf-Freigabe, Solakon-Rohwerte
   (nur Anzeige) und alle Regler-Zustände.
 
 Voraussetzungen (HACS → Frontend): *Power Flow Card Plus* und *apexcharts-card*. Vor dem Einfügen die Platzhalter

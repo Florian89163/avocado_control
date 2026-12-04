@@ -1,9 +1,9 @@
 # Avocado 22 Pro Regler – Dashboard
 # Tabs: Übersicht · Einstellungen · Verlauf · Experte
 #
-# Aufbau-Idee: Übersicht = nur ablesen + Hauptschalter. Einstellungen = jede Funktion ein Block
+# Aufbau-Idee: Übersicht = Status, Hauptschalter und die wichtigsten Einstellungen (SoC-Grenzen, Leistungen). Einstellungen = jede Funktion ein Block
 # (Schalter oben, darunter ihre Werte – immer sichtbar und direkt mit +/− bzw. Schieber einstellbar).
-# Experte = PI-Tuning, Solakon-Modi, Rohwerte.
+# Experte = Simulation (Testbetrieb), PI-Tuning, Solakon-Modi, Rohwerte.
 #
 # Voraussetzungen (HACS → Frontend): "Power Flow Card Plus" und "apexcharts-card".
 # Alles andere sind Standardkarten von Home Assistant (Ansicht "sections").
@@ -78,22 +78,11 @@ views:
           - type: tile
             entity: switch.avocado_enabled
             name: Regler aktiv
-            vertical: true
-            features_position: bottom
+            features_position: inline
             features:
               - type: toggle
             grid_options:
-              columns: 6
-          - type: tile
-            entity: switch.avocado_dry_run
-            name: Simulation
-            icon: mdi:flask-outline
-            vertical: true
-            features_position: bottom
-            features:
-              - type: toggle
-            grid_options:
-              columns: 6
+              columns: 12
           - type: tile
             entity: sensor.avocado_status
             name: Status
@@ -199,6 +188,74 @@ views:
                 entity: binary_sensor.avocado_max_soc_active
                 state: "on"
 
+      # ---- Wichtige Einstellungen: Akku-Grenzen und Leistungen direkt auf der Startseite
+      - type: grid
+        cards:
+          - type: heading
+            heading: Wichtige Einstellungen
+            icon: mdi:tune-variant
+          - type: tile
+            entity: number.avocado_min_soc
+            name: Min. SoC
+            icon: mdi:battery-10
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_max_soc
+            name: Max. SoC
+            icon: mdi:battery-90
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.avocado_soc_reserve_on
+            name: SoC-Reserve
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.avocado_max_soc_on
+            name: Lade-Softstop
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_max_discharge_w
+            name: Max. Entladeleistung
+            icon: mdi:battery-arrow-down
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.avocado_surplus_on
+            name: Überschuss laden
+            icon: mdi:solar-power-variant
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_surplus_max_w
+            name: Max. Ladeleistung (AC)
+            icon: mdi:battery-arrow-up
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+
       # ---- Energiefluss
       - type: grid
         cards:
@@ -256,17 +313,11 @@ views:
               columns: 6
           - type: markdown
             text_only: true
-            content: |
-              {% set soc = states('sensor.BATTERIE_SOC') | float(0) %}
-              {% set winter = is_state('switch.avocado_winter_on', 'on') %}
-              {% set res = states('number.avocado_winter_min_soc' if winter else 'number.avocado_min_soc') | float(0) %}
-              {% set ss_on = is_state('switch.avocado_max_soc_on', 'on') %}
-              | Grenze | Wert | |
-              |---|---:|---|
-              | SoC-Reserve{{ ' (Winter)' if winter }} | {{ res | int }} % | {{ '✅ an' if is_state('switch.avocado_soc_reserve_on', 'on') else '⚪ aus' }} |
-              | Lade-Softstop | {{ states('number.avocado_max_soc') | int(0) }} % | {{ '✅ an' if ss_on else '⚪ aus' }} |
-              | Max. Entladen | {{ states('number.avocado_winter_max_discharge_w' if winter else 'number.avocado_max_discharge_w') | int(0) }} W | |
-              | Nutzbar bis Reserve | {{ [soc - res, 0] | max | int }} % | |
+            content: <ha-alert alert-type="info">Winter-Modus aktiv – es gelten die Winter-Werte für Reserve und Entladeleistung.</ha-alert>
+            visibility:
+              - condition: state
+                entity: switch.avocado_winter_on
+                state: "on"
 
   # ======================================================================= Einstellungen
   - title: Einstellungen
@@ -758,6 +809,25 @@ views:
     type: sections
     max_columns: 3
     sections:
+      # ---- Testbetrieb: Simulation rechnet nur, schreibt nichts ans Gerät
+      - type: grid
+        cards:
+          - type: heading
+            heading: Testbetrieb
+            icon: mdi:flask-outline
+          - type: tile
+            entity: switch.avocado_dry_run
+            name: Simulation
+            icon: mdi:flask-outline
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: markdown
+            text_only: true
+            content: Nur für Tests. Im Normalbetrieb aus lassen – sonst rechnet der Regler, steuert das Gerät aber nicht.
+
       # ---- PI-Regler
       - type: grid
         cards:
