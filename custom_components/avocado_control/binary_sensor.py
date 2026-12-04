@@ -24,7 +24,7 @@ async def async_setup_entry(
             ),
             Flag(c, "soc_reserve_active", "SoC-Reserve greift", "mdi:battery-lock",
                  lambda c: c.controller.soc_blocked),
-            Flag(c, "max_soc_active", "Max-SoC erreicht (Laden gesperrt)", "mdi:battery-high",
+            Flag(c, "max_soc_active", "Softstop erreicht (Laden gesperrt)", "mdi:battery-high",
                  lambda c: c.controller.max_blocked),
             Flag(c, "grid_charge_done", "Ziel-SoC beim Netzladen erreicht", "mdi:battery-check",
                  lambda c: c.controller.grid_done),

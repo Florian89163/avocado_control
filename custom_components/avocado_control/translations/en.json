@@ -46,7 +46,7 @@
           "device_max_soc_entity": "Device charge limit (empty = detect automatically)"
         },
         "data_description": {
-          "device_max_soc_entity": "Only for the max SoC limiter: to also cap PV charging, the controller sets this charge limit on the Solakon (e.g. \"Maximum charge level\") and restores the previous value when switched off. Usually leave empty – the entity is found on the Solakon device automatically."
+          "device_max_soc_entity": "Only for the charge soft stop with the switch \"Soft stop also as device charge limit\" turned on: to also cap PV charging, the controller sets this charge limit on the Solakon (e.g. \"Maximum charge level\") and restores the previous value when switched off. Usually leave empty – the entity is found on the Solakon device automatically."
         }
       }
     }

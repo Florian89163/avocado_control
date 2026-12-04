@@ -117,7 +117,7 @@ c = make(soc=99, grid=500); c.settings.max_soc_on, c.settings.max_soc = True, 80
 d, calls = run(c); assert d.command == "discharge", d
 # 12) Max-SoC am Gerät setzen und wieder herstellen
 c = make(soc=50); c.device_max_soc_entity = "number.devmax"; c.hass._s["number.devmax"] = 100
-c.settings.max_soc_on, c.settings.max_soc = True, 85
+c.settings.max_soc_on, c.settings.max_soc, c.settings.max_soc_device_on = True, 85, True
 d, calls = run(c); assert ("number", "set_value", 85.0) in calls, calls
 assert c._orig_max_soc == 100
 c.hass._s["number.devmax"] = 85

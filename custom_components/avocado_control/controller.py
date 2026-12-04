@@ -27,8 +27,8 @@ class Settings:
     winter_on: bool = False  # Winter-Modus (höhere Reserve, gedrosselte Entladung)
     winter_grid_charge_on: bool = True  # Winter: Netzladen im Zeitfenster
     soc_reserve_on: bool = True  # Min-SoC-Schutz beachten
-    max_soc_on: bool = False  # Max-SoC-Begrenzer (deckelt jedes Laden)
-    max_soc_device_on: bool = True  # Begrenzer auch als Ladelimit am Gerät setzen (deckelt PV-Laden)
+    max_soc_on: bool = False  # Lade-Softstop: Regler beendet sein eigenes Laden bei max_soc
+    max_soc_device_on: bool = False  # optional: Softstop auch als Ladelimit am Gerät setzen (deckelt PV-Laden)
     deadband_on: bool = True  # Totband verwenden
     rate_limit_on: bool = True  # Änderungsbegrenzung pro Zyklus
     idle_release_on: bool = True  # Fernsteuerung bei Leerlauf freigeben

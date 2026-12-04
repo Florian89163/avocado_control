@@ -36,7 +36,7 @@ SPECS = (
     Spec("start_import_w", "Start-Schwelle Netzbezug", 0, 300, 5, W),
     Spec("idle_cycles", "Leerlauf nach Zyklen", 1, 60, 1, None),
     Spec("min_soc", "Min. SoC (Entladen)", 5, 50, 1, PERCENTAGE),
-    Spec("max_soc", "Max. SoC (Laden)", 50, 100, 1, PERCENTAGE),
+    Spec("max_soc", "Softstop: Max. SoC (Laden)", 50, 100, 1, PERCENTAGE),
     Spec("soc_hysteresis", "SoC-Hysterese", 1, 10, 1, PERCENTAGE),
     # Netzladen
     Spec("grid_charge_target_soc", "Netzladen: Ziel-SoC", 10, 100, 1, PERCENTAGE),

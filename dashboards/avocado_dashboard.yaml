@@ -1,26 +1,31 @@
-# Avocado 22 Pro Regler – Dashboard (4 Tabs: Übersicht, Verlauf, Funktionen, Diagnose & Tuning)
+# Avocado 22 Pro Regler – Dashboard
+# Tabs: Übersicht · Einstellungen · Verlauf · Experte
+#
+# Aufbau-Idee: Übersicht = nur ablesen + Hauptschalter. Einstellungen = jede Funktion ein Block
+# (Schalter oben, darunter ihre Werte – immer sichtbar und direkt mit +/− bzw. Schieber einstellbar).
+# Experte = PI-Tuning, Solakon-Modi, Rohwerte.
 #
 # Voraussetzungen (HACS → Frontend): "Power Flow Card Plus" und "apexcharts-card".
-# Alles andere sind Standardkarten von Home Assistant (ab 2024.11, Ansicht "sections").
+# Alles andere sind Standardkarten von Home Assistant (Ansicht "sections").
 #
 # Einbau: Einstellungen → Dashboards → Dashboard hinzufügen → "Neues Dashboard von Grund auf" →
 # öffnen → Stift → ⋮ → "Raw-Konfigurationseditor" → gesamten Inhalt einfügen → Speichern.
 #
 # VORHER per Suchen & Ersetzen die Platzhalter durch deine Entitäten ersetzen:
-#   sensor.NETZLEISTUNG              Netzleistung in W (+ Bezug / − Einspeisung)
-#   sensor.HAUSVERBRAUCH             Hausverbrauch in W
-#   sensor.PV_LEISTUNG               PV-Leistung in W (gesamt)
-#   sensor.WALLBOX_LEISTUNG          Wallbox-Leistung in W (oder einen anderen großen Verbraucher)
-#   sensor.BATTERIE_SOC              Solakon: Batterie-Ladestand
-#   sensor.BATTERIE_LEISTUNG         Solakon: Batterieleistung (+ entladen / − laden)
-#   sensor.BATTERIE_STROM            Solakon: Batteriestrom
-#   sensor.BATTERIE_TEMPERATUR       Solakon: Batterie min. Temperatur
-#   sensor.WECHSELRICHTER_LEISTUNG   Solakon: Leistung (AC-Ausgang)
-#   sensor.VERFUEGBARE_EXPORTLEISTUNG  Solakon: verfügbare Exportleistung
-#   select.FERNSTEUER_MODUS          Solakon: Modus Fernsteuern
-#   number.FERNSTEUER_LEISTUNG       Solakon: Fernsteuerung Leistung
-#   number.FERNSTEUER_TIMEOUT        Solakon: Fernsteuerung Zeitüberschreitung
-#   number.GERAETE_LADELIMIT         Solakon: Maximaler Ladestand
+#   sensor.NETZLEISTUNG                  Netzleistung in W (+ Bezug / − Einspeisung)
+#   sensor.HAUSVERBRAUCH                 Hausverbrauch in W
+#   sensor.PV_LEISTUNG                   PV-Leistung in W (gesamt)
+#   sensor.WALLBOX_LEISTUNG              Wallbox-Leistung in W (oder ein anderer großer Verbraucher)
+#   sensor.BATTERIE_SOC                  Solakon: Batterie-Ladestand
+#   sensor.BATTERIE_LEISTUNG             Solakon: Batterieleistung (+ entladen / − laden)
+#   sensor.BATTERIE_STROM                Solakon: Batteriestrom
+#   sensor.BATTERIE_TEMPERATUR           Solakon: Batterie min. Temperatur
+#   sensor.WECHSELRICHTER_LEISTUNG       Solakon: Leistung (AC-Ausgang)
+#   sensor.VERFUEGBARE_EXPORTLEISTUNG    Solakon: verfügbare Exportleistung
+#   select.FERNSTEUER_MODUS              Solakon: Modus Fernsteuern
+#   number.FERNSTEUER_LEISTUNG           Solakon: Fernsteuerung Leistung
+#   number.FERNSTEUER_TIMEOUT            Solakon: Fernsteuerung Zeitüberschreitung
+#   number.GERAETE_LADELIMIT             Solakon: Maximaler Ladestand
 # Die avocado_*-Entitäten haben feste IDs und müssen nicht angepasst werden.
 title: Avocado Regler
 views:
@@ -30,7 +35,35 @@ views:
     icon: mdi:view-dashboard
     type: sections
     max_columns: 3
+    badges:
+      - type: entity
+        entity: sensor.BATTERIE_SOC
+        name: Akku
+        show_name: true
+        color: green
+      - type: entity
+        entity: sensor.NETZLEISTUNG
+        name: Netz
+        show_name: true
+      - type: entity
+        entity: sensor.PV_LEISTUNG
+        name: PV
+        show_name: true
+        color: amber
+      - type: entity
+        entity: sensor.HAUSVERBRAUCH
+        name: Haus
+        show_name: true
+      - type: entity
+        entity: sensor.WALLBOX_LEISTUNG
+        name: Wallbox
+        show_name: true
+        visibility:
+          - condition: numeric_state
+            entity: sensor.WALLBOX_LEISTUNG
+            above: 50
     sections:
+      # ---- Regler: Hauptschalter, Status, Hinweise
       - type: grid
         cards:
           - type: heading
@@ -39,54 +72,111 @@ views:
           - type: tile
             entity: switch.avocado_enabled
             name: Regler aktiv
+            vertical: true
+            features_position: bottom
             features:
               - type: toggle
+            grid_options:
+              columns: 6
           - type: tile
             entity: switch.avocado_dry_run
             name: Simulation
             icon: mdi:flask-outline
+            vertical: true
+            features_position: bottom
             features:
               - type: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.avocado_status
+            name: Status
+            icon: mdi:information-outline
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: sensor.avocado_active_mode
+            name: Solakon-Modus
+            icon: mdi:cog-transfer
+            grid_options:
+              columns: 12
+          # Hinweise erscheinen nur, wenn sie zutreffen
           - type: markdown
-            content: |
-              {% set en = is_state('switch.avocado_enabled', 'on') %}
-              {% set sim = is_state('switch.avocado_dry_run', 'on') %}
-              {% if not en %}<ha-alert alert-type="info" title="Regler aus">Der Solakon läuft autonom.</ha-alert>
-              {% elif sim %}<ha-alert alert-type="warning" title="Simulation">Der Regler rechnet mit, schreibt aber nichts ans Gerät.</ha-alert>
-              {% else %}<ha-alert alert-type="success" title="Live">Der Regler steuert den Solakon.</ha-alert>
-              {% endif %}
-              **{{ states('sensor.avocado_status') | replace('[Simulation] ', '') }}**
-              Modus: {{ states('sensor.avocado_active_mode') }}
+            text_only: true
+            content: <ha-alert alert-type="info" title="Regler aus">Der Solakon läuft autonom.</ha-alert>
+            visibility:
+              - condition: state
+                entity: switch.avocado_enabled
+                state: "off"
           - type: markdown
-            content: |
-              {% set en = is_state('switch.avocado_enabled', 'on') %}
-              {% set sim = is_state('switch.avocado_dry_run', 'on') %}
-              {% set soll = states('sensor.avocado_setpoint') | float(0) %}
-              {% set inv = states('sensor.WECHSELRICHTER_LEISTUNG') | float(0) %}
-              {% set ns = namespace(n=0) %}
-              {% if states('sensor.NETZLEISTUNG') in ['unavailable', 'unknown'] or states('sensor.BATTERIE_SOC') in ['unavailable', 'unknown'] %}{% set ns.n = ns.n + 1 %}
-              <ha-alert alert-type="error">Messwerte fehlen – der Regler gibt das Gerät frei.</ha-alert>
-              {% endif %}
-              {% if is_state('switch.avocado_manual_on', 'on') %}{% set ns.n = ns.n + 1 %}
-              <ha-alert alert-type="warning">Manueller Modus aktiv – alle Automatik-Funktionen sind übersteuert.</ha-alert>
-              {% endif %}
-              {% if states('sensor.BATTERIE_TEMPERATUR') | float(99) < 10 %}{% set ns.n = ns.n + 1 %}
-              <ha-alert alert-type="warning">Batterie kalt ({{ states('sensor.BATTERIE_TEMPERATUR') }} °C) – das BMS drosselt die Lade-/Entladeleistung.</ha-alert>
-              {% endif %}
-              {% if states('sensor.WALLBOX_LEISTUNG') | float(0) > 500 and is_state('sensor.avocado_command', 'discharge') %}{% set ns.n = ns.n + 1 %}
-              <ha-alert alert-type="warning">Wallbox lädt ({{ states('sensor.WALLBOX_LEISTUNG') | int(0) }} W) – die Batterie entlädt ins Auto.</ha-alert>
-              {% endif %}
-              {% if en and not sim and soll < -50 and inv < (soll | abs) * 0.85 %}{% set ns.n = ns.n + 1 %}
-              <ha-alert alert-type="info">Gerät liefert {{ inv | int }} W statt {{ soll | abs | int }} W (erlaubt gerade {{ states('sensor.VERFUEGBARE_EXPORTLEISTUNG') }} W).</ha-alert>
-              {% endif %}
-              {% if is_state('binary_sensor.avocado_soc_reserve_active', 'on') %}{% set ns.n = ns.n + 1 %}
-              <ha-alert alert-type="info">SoC-Reserve erreicht – keine Entladung.</ha-alert>
-              {% endif %}
-              {% if is_state('binary_sensor.avocado_max_soc_active', 'on') %}{% set ns.n = ns.n + 1 %}
-              <ha-alert alert-type="info">Max-SoC erreicht – Laden gesperrt.</ha-alert>
-              {% endif %}
-              {% if ns.n == 0 %}✅ Keine Hinweise{% endif %}
+            text_only: true
+            content: <ha-alert alert-type="warning" title="Simulation">Der Regler rechnet, schreibt aber nichts ans Gerät.</ha-alert>
+            visibility:
+              - condition: state
+                entity: switch.avocado_enabled
+                state: "on"
+              - condition: state
+                entity: switch.avocado_dry_run
+                state: "on"
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="error">Messwerte fehlen – der Regler gibt das Gerät frei.</ha-alert>
+            visibility:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: sensor.NETZLEISTUNG
+                    state:
+                      - unavailable
+                      - unknown
+                  - condition: state
+                    entity: sensor.BATTERIE_SOC
+                    state:
+                      - unavailable
+                      - unknown
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="warning">Manueller Modus – alle Automatik-Funktionen sind übersteuert.</ha-alert>
+            visibility:
+              - condition: state
+                entity: switch.avocado_manual_on
+                state: "on"
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="warning">Batterie kalt ({{ states('sensor.BATTERIE_TEMPERATUR') }} °C) – das BMS drosselt die Leistung.</ha-alert>
+            visibility:
+              - condition: numeric_state
+                entity: sensor.BATTERIE_TEMPERATUR
+                below: 10
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="warning">Wallbox lädt ({{ states('sensor.WALLBOX_LEISTUNG') | int(0) }} W) – die Batterie entlädt ins Auto.</ha-alert>
+            visibility:
+              - condition: numeric_state
+                entity: sensor.WALLBOX_LEISTUNG
+                above: 500
+              - condition: numeric_state
+                entity: sensor.BATTERIE_LEISTUNG
+                above: 50
+              - condition: state
+                entity: sensor.avocado_command
+                state: discharge
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="info">SoC-Reserve erreicht – keine Entladung.</ha-alert>
+            visibility:
+              - condition: state
+                entity: binary_sensor.avocado_soc_reserve_active
+                state: "on"
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="info">Lade-Softstop erreicht – der Regler lädt nicht weiter.</ha-alert>
+            visibility:
+              - condition: state
+                entity: binary_sensor.avocado_max_soc_active
+                state: "on"
 
+      # ---- Energiefluss
       - type: grid
         cards:
           - type: heading
@@ -113,36 +203,314 @@ views:
             watt_threshold: 1000
             clickable_entities: true
 
+      # ---- Batterie: Soll / Ist und Grenzen
       - type: grid
         cards:
           - type: heading
-            heading: Soll / Ist
+            heading: Batterie
+            icon: mdi:home-battery
+          - type: tile
+            entity: sensor.avocado_setpoint
+            name: Soll (+ laden / − entladen)
             icon: mdi:target
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.WECHSELRICHTER_LEISTUNG
+            name: Wechselrichter
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.BATTERIE_LEISTUNG
+            name: Akku (+ entladen)
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.VERFUEGBARE_EXPORTLEISTUNG
+            name: Gerät erlaubt
+            icon: mdi:speedometer
+            grid_options:
+              columns: 6
           - type: markdown
-            content: |
-              {% set soll = states('sensor.avocado_setpoint') | float(0) %}
-              {% set inv = states('sensor.WECHSELRICHTER_LEISTUNG') | float(0) %}
-              {% set bat = states('sensor.BATTERIE_LEISTUNG') | float(0) %}
-              | | |
-              |---|---:|
-              | Angefordert | **{{ soll | abs | int }} W** {{ 'laden' if soll > 0 else ('entladen' if soll < 0 else '') }} |
-              | Wechselrichter liefert | **{{ inv | int }} W** |
-              | Batterie (+ entl. / − laden) | {{ bat | int }} W |
-              | Gerät erlaubt gerade | {{ states('sensor.VERFUEGBARE_EXPORTLEISTUNG') }} W |
-              | Netz (+ Bezug) | {{ states('sensor.NETZLEISTUNG') | int(0) }} W |
-              | Regelabweichung | {{ states('sensor.avocado_error') }} W |
-          - type: markdown
+            text_only: true
             content: |
               {% set soc = states('sensor.BATTERIE_SOC') | float(0) %}
               {% set winter = is_state('switch.avocado_winter_on', 'on') %}
               {% set res = states('number.avocado_winter_min_soc' if winter else 'number.avocado_min_soc') | float(0) %}
-              ### 🔋 {{ soc | int }} %
-              Reserve **{{ res | int }} %**{{ ' (Winter)' if winter }}
-              {%- if is_state('switch.avocado_max_soc_on', 'on') %} · Max **{{ states('number.avocado_max_soc') | int }} %**{% endif %}
-              {%- if is_state('switch.avocado_grid_charge_on', 'on') %} · Netzladen bis **{{ states('number.avocado_grid_charge_target_soc') | int }} %**{% endif %}
-              {%- if winter and is_state('switch.avocado_winter_grid_charge_on', 'on') %} · Winter-Ziel **{{ states('number.avocado_winter_target_soc') | int }} %**{% endif %}
+              {% set ss_on = is_state('switch.avocado_max_soc_on', 'on') %}
+              | Grenze | Wert | |
+              |---|---:|---|
+              | SoC-Reserve{{ ' (Winter)' if winter }} | {{ res | int }} % | {{ '✅ an' if is_state('switch.avocado_soc_reserve_on', 'on') else '⚪ aus' }} |
+              | Lade-Softstop | {{ states('number.avocado_max_soc') | int(0) }} % | {{ '✅ an' if ss_on else '⚪ aus' }} |
+              | Max. Entladen | {{ states('number.avocado_winter_max_discharge_w' if winter else 'number.avocado_max_discharge_w') | int(0) }} W | |
+              | Nutzbar bis Reserve | {{ [soc - res, 0] | max | int }} % | |
 
-              Nutzbar bis zur Reserve: **{{ [soc - res, 0] | max | int }} %**
+  # ======================================================================= Einstellungen
+  - title: Einstellungen
+    path: einstellungen
+    icon: mdi:tune-variant
+    type: sections
+    max_columns: 3
+    sections:
+      # ---- Nulleinspeisung
+      - type: grid
+        cards:
+          - type: heading
+            heading: Nulleinspeisung
+            icon: mdi:transmission-tower-off
+          - type: tile
+            entity: switch.avocado_zero_export_on
+            name: Nulleinspeisung
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_max_discharge_w
+            name: Max. Entladeleistung
+            icon: mdi:battery-arrow-down
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_target_grid_w
+            name: Ziel-Netzbezug
+            icon: mdi:target
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_start_import_w
+            name: Start ab Netzbezug
+            icon: mdi:play-outline
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+
+      # ---- Akku-Grenzen: Reserve unten, Softstop oben
+      - type: grid
+        cards:
+          - type: heading
+            heading: Akku-Grenzen
+            icon: mdi:battery-heart-variant
+          - type: tile
+            entity: switch.avocado_soc_reserve_on
+            name: SoC-Reserve
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_min_soc
+            name: Reserve
+            icon: mdi:battery-10
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_soc_hysteresis
+            name: Hysterese
+            icon: mdi:arrow-expand-vertical
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.avocado_max_soc_on
+            name: Lade-Softstop
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_max_soc
+            name: Softstop bei
+            icon: mdi:battery-90
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: binary_sensor.avocado_max_soc_active
+            name: Softstop greift
+            grid_options:
+              columns: 6
+          - type: markdown
+            text_only: true
+            content: >
+              Der Softstop gilt für das Laden, das der **Regler** befiehlt (Netzladen, Winter, manuell).
+              Das PV-Laden des Geräts selbst bleibt frei – außer du aktivierst unten das Geräte-Ladelimit.
+          - type: tile
+            entity: switch.avocado_max_soc_device_on
+            name: Auch am Gerät setzen
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.GERAETE_LADELIMIT
+            name: Ladelimit am Gerät (aktuell)
+            grid_options:
+              columns: 12
+
+      # ---- Netzladen
+      - type: grid
+        cards:
+          - type: heading
+            heading: Netzladen
+            icon: mdi:transmission-tower-import
+          - type: tile
+            entity: switch.avocado_grid_charge_on
+            name: Netzladen bis Ziel-SoC
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_grid_charge_target_soc
+            name: Ziel-SoC
+            icon: mdi:battery-check
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: binary_sensor.avocado_grid_charge_done
+            name: Ziel erreicht
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_grid_charge_power_w
+            name: Ladeleistung
+            icon: mdi:battery-charging
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_max_charge_w
+            name: Max. Ladeleistung (alle Ladearten)
+            icon: mdi:battery-arrow-up
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+
+      # ---- Winter
+      - type: grid
+        cards:
+          - type: heading
+            heading: Winter
+            icon: mdi:snowflake
+          - type: tile
+            entity: switch.avocado_winter_on
+            name: Winter-Modus
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_winter_min_soc
+            name: Reserve (Winter)
+            icon: mdi:battery-30
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_winter_target_soc
+            name: Nacht-Ziel-SoC
+            icon: mdi:battery-check
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_winter_max_discharge_w
+            name: Max. Entladeleistung (Winter)
+            icon: mdi:battery-arrow-down
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.avocado_winter_grid_charge_on
+            name: Nachts aus dem Netz laden
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: entities
+            entities:
+              - entity: time.avocado_winter_window_start
+                name: Zeitfenster von
+              - entity: time.avocado_winter_window_end
+                name: Zeitfenster bis
+              - entity: binary_sensor.avocado_winter_window_active
+                name: Zeitfenster aktiv
+
+      # ---- Manuell
+      - type: grid
+        cards:
+          - type: heading
+            heading: Manueller Modus
+            icon: mdi:hand-pointing-right
+          - type: tile
+            entity: switch.avocado_manual_on
+            name: Manueller Modus
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: select.avocado_manual_role
+            name: Solakon-Modus
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_manual_power_w
+            name: Leistung
+            icon: mdi:flash
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: markdown
+            text_only: true
+            content: >
+              <ha-alert alert-type="warning">Überschreibt alle Funktionen. Beim Entladen gilt keine SoC-Reserve,
+              ohne gültigen SoC gibt der Regler das Gerät frei.</ha-alert>
+            visibility:
+              - condition: state
+                entity: switch.avocado_manual_on
+                state: "on"
 
   # ======================================================================= Verlauf
   - title: Verlauf
@@ -188,27 +556,19 @@ views:
                   func: last
                   duration: 1min
               - entity: sensor.BATTERIE_LEISTUNG
-                name: Ist Batterie (+ entl.)
+                name: Akku (+ entl.)
                 yaxis_id: w
                 stroke_width: 1
                 group_by:
                   func: avg
                   duration: 1min
               - entity: sensor.WECHSELRICHTER_LEISTUNG
-                name: Ist Wechselrichter
+                name: Wechselrichter
                 yaxis_id: w
                 stroke_width: 1
                 group_by:
                   func: avg
                   duration: 1min
-              - entity: number.avocado_target_grid_w
-                name: Ziel-Netzbezug
-                yaxis_id: w
-                curve: stepline
-                stroke_width: 1
-                stroke_dash: 4
-                show:
-                  in_header: false
               - entity: sensor.BATTERIE_SOC
                 name: SoC
                 yaxis_id: soc
@@ -220,27 +580,27 @@ views:
           - type: custom:apexcharts-card
             header:
               show: true
-              title: Wallbox und Batterie – heute
+              title: PV, Akku und Wallbox – heute
             graph_span: 1d
             span:
               start: day
             yaxis:
               - decimals: 0
             series:
-              - entity: sensor.WALLBOX_LEISTUNG
-                name: Wallbox
-                type: area
-                opacity: 0.3
+              - entity: sensor.PV_LEISTUNG
+                name: PV
                 group_by:
                   func: avg
                   duration: 5min
               - entity: sensor.BATTERIE_LEISTUNG
-                name: Batterie (+ entl.)
+                name: Akku (+ entl.)
                 group_by:
                   func: avg
                   duration: 5min
-              - entity: sensor.PV_LEISTUNG
-                name: PV
+              - entity: sensor.WALLBOX_LEISTUNG
+                name: Wallbox
+                type: area
+                opacity: 0.3
                 group_by:
                   func: avg
                   duration: 5min
@@ -256,192 +616,79 @@ views:
                 name: Fernsteuerung aktiv
               - entity: binary_sensor.avocado_soc_reserve_active
                 name: SoC-Reserve
+              - entity: binary_sensor.avocado_max_soc_active
+                name: Softstop
               - entity: binary_sensor.avocado_charging
                 name: Netzladen
 
-  # ======================================================================= Funktionen
-  - title: Funktionen
-    path: funktionen
-    icon: mdi:tune-variant
-    type: sections
-    max_columns: 3
-    sections:
-      # ---- Nulleinspeisung
-      - type: grid
-        cards:
-          - type: tile
-            entity: switch.avocado_zero_export_on
-            name: Nulleinspeisung
-            features:
-              - type: toggle
-          - type: entities
-            visibility:
-              - condition: state
-                entity: switch.avocado_zero_export_on
-                state: "on"
-            entities:
-              - entity: number.avocado_target_grid_w
-                name: Ziel-Netzbezug
-              - entity: number.avocado_max_discharge_w
-                name: Max. Entladeleistung
-              - entity: number.avocado_start_import_w
-                name: Start ab Netzbezug
-              - type: divider
-              - entity: switch.avocado_soc_reserve_on
-                name: SoC-Reserve beachten
-              - entity: number.avocado_min_soc
-                name: Min. SoC
-              - entity: number.avocado_soc_hysteresis
-                name: SoC-Hysterese
-              - type: divider
-              - entity: switch.avocado_idle_release_on
-                name: Im Leerlauf freigeben
-              - entity: number.avocado_idle_cycles
-                name: … nach Zyklen
-              - entity: select.avocado_discharge_role
-                name: Solakon-Modus
-
-      # ---- Netzladen
-      - type: grid
-        cards:
-          - type: tile
-            entity: switch.avocado_grid_charge_on
-            name: Netzladen
-            features:
-              - type: toggle
-          - type: entities
-            visibility:
-              - condition: state
-                entity: switch.avocado_grid_charge_on
-                state: "on"
-            entities:
-              - entity: number.avocado_grid_charge_target_soc
-                name: Ziel-SoC
-              - entity: number.avocado_grid_charge_power_w
-                name: Ladeleistung
-              - entity: number.avocado_max_charge_w
-                name: Max. Ladeleistung
-              - entity: select.avocado_charge_role
-                name: Solakon-Modus
-              - entity: binary_sensor.avocado_grid_charge_done
-                name: Ziel erreicht
-
-      # ---- Max-SoC
-      - type: grid
-        cards:
-          - type: tile
-            entity: switch.avocado_max_soc_on
-            name: Max-SoC-Begrenzer
-            features:
-              - type: toggle
-          - type: entities
-            visibility:
-              - condition: state
-                entity: switch.avocado_max_soc_on
-                state: "on"
-            entities:
-              - entity: number.avocado_max_soc
-                name: Max. SoC
-              - entity: switch.avocado_max_soc_device_on
-                name: Auch am Gerät (PV-Laden)
-              - type: attribute
-                entity: switch.avocado_max_soc_device_on
-                attribute: geraete_entitaet
-                name: Geräte-Ladelimit
-              - entity: number.GERAETE_LADELIMIT
-                name: Aktuell am Gerät
-              - entity: binary_sensor.avocado_max_soc_active
-                name: Laden gesperrt
-
-      # ---- Winter
-      - type: grid
-        cards:
-          - type: tile
-            entity: switch.avocado_winter_on
-            name: Winter-Modus
-            features:
-              - type: toggle
-          - type: entities
-            visibility:
-              - condition: state
-                entity: switch.avocado_winter_on
-                state: "on"
-            entities:
-              - entity: number.avocado_winter_min_soc
-                name: Min. SoC (Reserve)
-              - entity: number.avocado_winter_max_discharge_w
-                name: Max. Entladeleistung
-              - type: divider
-              - entity: switch.avocado_winter_grid_charge_on
-                name: Nachts aus dem Netz laden
-              - entity: number.avocado_winter_target_soc
-                name: Ziel-SoC
-              - entity: time.avocado_winter_window_start
-                name: Von
-              - entity: time.avocado_winter_window_end
-                name: Bis
-              - entity: binary_sensor.avocado_winter_window_active
-                name: Zeitfenster aktiv
-
-      # ---- Manuell
-      - type: grid
-        cards:
-          - type: tile
-            entity: switch.avocado_manual_on
-            name: Manueller Modus
-            icon: mdi:hand-pointing-right
-            features:
-              - type: toggle
-          - type: entities
-            visibility:
-              - condition: state
-                entity: switch.avocado_manual_on
-                state: "on"
-            entities:
-              - entity: select.avocado_manual_role
-                name: Solakon-Modus
-              - entity: number.avocado_manual_power_w
-                name: Leistung
-          - type: markdown
-            visibility:
-              - condition: state
-                entity: switch.avocado_manual_on
-                state: "on"
-            content: >
-              <ha-alert alert-type="warning">Überschreibt alle Funktionen. Ohne gültigen SoC gibt der
-              Regler das Gerät frei. Beim Entladen gilt keine SoC-Reserve.</ha-alert>
-
-  # ======================================================================= Diagnose & Tuning
-  - title: Diagnose & Tuning
-    path: diagnose
+  # ======================================================================= Experte
+  - title: Experte
+    path: experte
     icon: mdi:stethoscope
     type: sections
     max_columns: 3
     sections:
+      # ---- PI-Regler
       - type: grid
         cards:
           - type: heading
             heading: PI-Regler
             icon: mdi:sine-wave
-          - type: entities
-            entities:
-              - entity: number.avocado_kp
-                name: Kp – Sofortreaktion
-              - entity: number.avocado_ki
-                name: Ki – Ausregeln (1/s)
-              - type: divider
-              - entity: switch.avocado_deadband_on
-                name: Totband
-              - entity: number.avocado_deadband_w
-                name: Totband (± W)
-              - entity: switch.avocado_rate_limit_on
-                name: Änderungsbegrenzung
-              - entity: number.avocado_max_step_w
-                name: Max. Änderung pro Zyklus
+          - type: tile
+            entity: number.avocado_kp
+            name: Kp – Sofortreaktion
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_ki
+            name: Ki – Ausregeln
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.avocado_deadband_on
+            name: Totband
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_deadband_w
+            name: Totband ± W
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.avocado_rate_limit_on
+            name: Änderungsbegrenzung
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_max_step_w
+            name: Max. Änderung pro Zyklus
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
           - type: markdown
+            text_only: true
             content: >
-              **Tuning:** Start mit Kp 0,3 / Ki 0,08. Schwingt die Kurve unten um die Nulllinie,
-              zuerst **Ki senken**, dann Kp. Zu träge → Ki in Schritten von 0,02 erhöhen.
+              Start mit Kp 0,3 / Ki 0,08. Schwingt die Regelabweichung um die Nulllinie, zuerst **Ki senken**,
+              dann Kp. Zu träge → Ki in Schritten von 0,02 erhöhen.
+
+      # ---- Regelabweichung
       - type: grid
         column_span: 2
         cards:
@@ -471,6 +718,45 @@ views:
                 transform: "return -x;"
                 show:
                   in_header: false
+
+      # ---- Solakon-Modi und Leerlauf
+      - type: grid
+        cards:
+          - type: heading
+            heading: Solakon-Modi
+            icon: mdi:cog-transfer
+          - type: tile
+            entity: select.avocado_discharge_role
+            name: Modus Nulleinspeisung
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: select.avocado_charge_role
+            name: Modus Netzladen
+            features:
+              - type: select-options
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.avocado_idle_release_on
+            name: Im Leerlauf freigeben
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_idle_cycles
+            name: … nach Zyklen
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+
+      # ---- Solakon-Rohwerte
       - type: grid
         cards:
           - type: heading
@@ -478,22 +764,32 @@ views:
             icon: mdi:solar-power-variant
           - type: entities
             entities:
-              - entity: select.FERNSTEUER_MODUS
+              - type: simple-entity
+                entity: select.FERNSTEUER_MODUS
                 name: Fernsteuer-Modus (0 = aus)
-              - entity: number.FERNSTEUER_LEISTUNG
+              - type: simple-entity
+                entity: number.FERNSTEUER_LEISTUNG
                 name: Fernsteuer-Leistung
-              - entity: number.FERNSTEUER_TIMEOUT
+              - type: simple-entity
+                entity: number.FERNSTEUER_TIMEOUT
                 name: Fernsteuer-Timeout
-              - entity: sensor.VERFUEGBARE_EXPORTLEISTUNG
+              - type: simple-entity
+                entity: sensor.VERFUEGBARE_EXPORTLEISTUNG
                 name: Verfügbare Exportleistung
-              - entity: sensor.WECHSELRICHTER_LEISTUNG
+              - type: simple-entity
+                entity: sensor.WECHSELRICHTER_LEISTUNG
                 name: Wechselrichter-Leistung
-              - entity: sensor.BATTERIE_STROM
+              - type: simple-entity
+                entity: sensor.BATTERIE_STROM
                 name: Batteriestrom
-              - entity: sensor.BATTERIE_TEMPERATUR
+              - type: simple-entity
+                entity: sensor.BATTERIE_TEMPERATUR
                 name: Batterie min. Temperatur
-              - entity: number.GERAETE_LADELIMIT
+              - type: simple-entity
+                entity: number.GERAETE_LADELIMIT
                 name: Geräte-Ladelimit
+
+      # ---- Regler-Zustand
       - type: grid
         cards:
           - type: heading
@@ -503,10 +799,10 @@ views:
             entities:
               - entity: sensor.avocado_command
                 name: Befehl
-              - entity: sensor.avocado_active_mode
-                name: Aktiver Solakon-Modus
               - entity: sensor.avocado_setpoint
                 name: Sollleistung (+ laden / − entladen)
+              - entity: sensor.avocado_error
+                name: Regelabweichung
               - entity: binary_sensor.avocado_remote_active
                 name: Fernsteuerung aktiv
               - entity: binary_sensor.avocado_charging
@@ -514,14 +810,12 @@ views:
               - entity: binary_sensor.avocado_soc_reserve_active
                 name: SoC-Reserve greift
               - entity: binary_sensor.avocado_max_soc_active
-                name: Max-SoC erreicht
+                name: Softstop greift
               - entity: binary_sensor.avocado_grid_charge_done
                 name: Netzladen-Ziel erreicht
-              - entity: binary_sensor.avocado_winter_window_active
-                name: Winter-Zeitfenster
           - type: markdown
+            text_only: true
             content: >
-              **Modi:** *Wechselrichter entladen (PV-Priorität)* ist der übliche Modus für
-              Nulleinspeisung. *Batterie entladen/laden* regelt direkt am Akku, *AC zuerst* nutzt
-              zuerst die AC-Seite. *Netz laden/entladen* braucht einen Zähler am Gerät und ist nur
-              im manuellen Modus wählbar.
+              *Wechselrichter entladen (PV-Priorität)* ist der übliche Modus für Nulleinspeisung: die Leistung
+              kommt zuerst aus PV, nur der Rest aus dem Akku. *Batterie entladen/laden* regelt direkt am Akku.
+              *Netz laden/entladen* braucht einen Zähler am Gerät und ist nur manuell wählbar.

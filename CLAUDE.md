@@ -7,7 +7,7 @@ Sprache: Deutsch (Oberfläche, README, Commit-Texte, Kommentare).
 
 ## Funktionen
 Nulleinspeisung (PI-Regler), Netzladen bis Ziel-SoC, Winter-Modus (höhere Reserve, Nacht-Netzladen),
-Max-SoC-Begrenzer (inkl. optionalem Setzen des Geräte-Limits), manueller Modus, alle 9 Solakon-Modi
+Lade-Softstop/Max-SoC (Integration stoppt ihr eigenes Laden; optional auch als Geräte-Limit, Standard aus), manueller Modus, alle 9 Solakon-Modi
 zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
 
 ## Aufbau
@@ -19,7 +19,7 @@ zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv,
 - `config_flow.py` – Einrichtung (2 Schritte) + Options-Flow. Modus-Zuordnung nachträglich nur durch
   Löschen/Neuanlegen änderbar.
 - Plattformen: sensor, binary_sensor, switch, select, number, time. Entity-IDs fest: `<domain>.avocado_<key>`.
-- `dashboards/avocado_dashboard.yaml` – Lovelace-Raw-Dashboard, 4 Tabs (sections), braucht Power Flow Card Plus
+- `dashboards/avocado_dashboard.yaml` – Lovelace-Raw-Dashboard, 4 Tabs (Übersicht, Einstellungen, Verlauf, Experte; sections, Tile-Karten mit numeric-input), braucht Power Flow Card Plus
   und apexcharts-card. Fremde Entitäten als Platzhalter (`sensor.NETZLEISTUNG` …); Entity-IDs mit dem Code abgleichen!
   Persönliche Fassung mit echten Entitäten in `dashboards/local/` (gitignored).
 - Geräte-Ladelimit (Max-SoC am Solakon): nicht mehr in der Einrichtung, sondern automatisch per Entity-Registry am

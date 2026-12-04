@@ -17,8 +17,8 @@ Netzladen → Winter-Netzladen im Zeitfenster → Nulleinspeisung → Leerlauf.
 | Netzladen | lädt mit fester Leistung bis zum Ziel-SoC, danach zurück in die Nulleinspeisung |
 | Winter-Modus | höhere SoC-Reserve und gedrosselte Entladung |
 | Winter: Netzladen im Zeitfenster | im Winter-Modus nachts bis zum Winter-Ziel-SoC laden |
-| Max-SoC-Begrenzer | stoppt jedes Laden, das der Regler befiehlt (Netz, Winter, manuell), bei „Max. SoC“, Wiederfreigabe nach Hysterese |
-| Max-SoC auch am Gerät | setzt den Max-SoC zusätzlich als Ladelimit am Solakon („Maximaler Ladestand“) und deckelt so auch das autonome PV-Laden; alter Wert wird beim Ausschalten wiederhergestellt. Die Entität wird am Solakon-Gerät automatisch gefunden (Überschreibung unter Integration → Konfigurieren) |
+| Lade-Softstop (Max. SoC) | weicher Stopp der Integration: beendet jedes Laden, das der Regler selbst befiehlt (Netz, Winter, manuell), bei „Max. SoC“, Wiederfreigabe nach Hysterese. Das autonome PV-Laden des Geräts bleibt unberührt |
+| Softstop zusätzlich als Geräte-Ladelimit | optional (Standard: aus): setzt den Softstop-Wert zusätzlich als Ladelimit am Solakon („Maximaler Ladestand“) und deckelt so auch das PV-Laden; alter Wert wird beim Ausschalten wiederhergestellt. Die Entität wird am Solakon-Gerät automatisch gefunden (Überschreibung unter Integration → Konfigurieren) |
 | SoC-Reserve beachten | Entladung stoppt am Min-SoC (gilt auch für die Winter-Reserve) |
 | Totband verwenden | kleine Abweichungen werden nicht nachgeregelt |
 | Änderungsbegrenzung pro Zyklus | begrenzt Sprünge der Sollleistung |
@@ -41,7 +41,7 @@ Teilen sich Lade- und Entlade-Modus dieselbe Option (ein einziger Leistungs-Modu
 automatisch im Vorzeichen (negativ = laden).
 
 Hilfsentitäten (nur lesen): Status, Sollleistung, Regelabweichung, Befehl sowie die Binärsensoren
-Fernsteuerung aktiv, Netzladen läuft, SoC-Reserve greift, Max-SoC erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv.
+Fernsteuerung aktiv, Netzladen läuft, SoC-Reserve greift, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv.
 Failsafe: Sensor ausgefallen, Regler aus oder Integration entladen → Fernsteuerung wird freigegeben;
 zusätzlich läuft der Fernsteuer-Timeout des Geräts.
 
@@ -59,11 +59,14 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
 
 ## Oberfläche
 `dashboards/avocado_dashboard.yaml` ist ein Dashboard mit vier Tabs:
-- **Übersicht** – Live/Simulation/Aus auf einen Blick, Hinweise (Messwerte fehlen, Batterie kalt, Wallbox lädt,
-  Gerät liefert weniger als angefordert, SoC-Reserve, Max-SoC), Energiefluss, Soll/Ist, SoC mit Reserve und Grenzen.
-- **Verlauf** – Netz, Soll, Batterie-Ist, Wechselrichter und SoC der letzten 6 h; Tagesverlauf Wallbox/Batterie/PV.
-- **Funktionen** – je Funktion ein Schalter; die Einstellungen erscheinen nur, wenn die Funktion an ist.
-- **Diagnose & Tuning** – PI-Parameter mit Regelabweichungs-Diagramm, Solakon-Rohwerte, alle Zustände.
+- **Übersicht** – Kennzahlen (Akku, Netz, PV, Haus, Wallbox), Hauptschalter, Status und Hinweise, die nur erscheinen,
+  wenn sie zutreffen (Regler aus, Simulation, Messwerte fehlen, Batterie kalt, Wallbox zieht aus dem Akku, Reserve,
+  Softstop), Energiefluss, Soll/Ist und die aktiven Akku-Grenzen.
+- **Einstellungen** – je Funktion ein Block: Schalter oben, darunter alle Werte, immer sichtbar und direkt mit +/−
+  oder Schieber einstellbar (Nulleinspeisung, Akku-Grenzen mit Reserve und Lade-Softstop, Netzladen, Winter, Manuell).
+- **Verlauf** – Netz, Soll, Akku, Wechselrichter und SoC der letzten 6 h; Tagesverlauf PV/Akku/Wallbox; Zustände.
+- **Experte** – PI-Tuning mit Regelabweichungs-Diagramm, Solakon-Modi, Leerlauf-Freigabe, Solakon-Rohwerte
+  (nur Anzeige) und alle Regler-Zustände.
 
 Voraussetzungen (HACS → Frontend): *Power Flow Card Plus* und *apexcharts-card*. Vor dem Einfügen die Platzhalter
 oben in der Datei (`sensor.NETZLEISTUNG`, `sensor.BATTERIE_SOC`, …) per Suchen & Ersetzen durch die eigenen

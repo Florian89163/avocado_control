@@ -46,7 +46,7 @@
           "device_max_soc_entity": "Geräte-Ladelimit (leer = automatisch erkennen)"
         },
         "data_description": {
-          "device_max_soc_entity": "Nur für den Max-SoC-Begrenzer: Damit er auch das PV-Laden deckelt, setzt der Regler dieses Ladelimit am Solakon (z. B. „Maximaler Ladestand“) und stellt den alten Wert beim Ausschalten wieder her. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden."
+          "device_max_soc_entity": "Nur für den Lade-Softstop mit eingeschaltetem Schalter „Softstop zusätzlich als Geräte-Ladelimit“: Damit er auch das PV-Laden deckelt, setzt der Regler dieses Ladelimit am Solakon (z. B. „Maximaler Ladestand“) und stellt den alten Wert beim Ausschalten wieder her. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden."
         }
       }
     }
