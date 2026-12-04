@@ -4,3 +4,8 @@ __pycache__/
 .venv/
 .DS_Store
 *.zip
+# lokale MCP-Anbindung an das eigene Home Assistant (IP-Adresse, nicht ins öffentliche Repo)
+.mcp.json
+
+# lokale, persönliche Dateien (eigene Entitäten)
+dashboards/local/

@@ -30,7 +30,7 @@ from .const import (
     STORE_VERSION,
 )
 from .controller import CHARGE, DISCHARGE, IDLE, Controller, Decision, Settings
-from .roles import ROLE_LIST, ROLES
+from .roles import ROLE_LIST, ROLES, pick_max_soc_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -67,6 +67,9 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.error_w: float | None = None
         self._cycle = 0
         self._orig_max_soc: float | None = None  # Gerätewert vor unserem Eingriff
+        # Ladelimit am Solakon: im Options-Flow fest gewählt, sonst in async_load automatisch gesucht
+        self.device_max_soc_entity: str | None = self.conf.get(CONF_MAX_SOC_NUMBER) or None
+        self.device_max_soc_auto = False
         self._last_run: float | None = None
         self._timeout_every = max(1, int(self.timeout / 2 / self.interval))
 
@@ -106,7 +109,35 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         )
 
     # ----------------------------------------------------------- Persistenz
+    def _detect_device_max_soc(self) -> str | None:
+        """Max-SoC-Limit am selben Gerät wie der Fernsteuer-Modus suchen (Solakon: Maximaler Ladestand)."""
+        from homeassistant.helpers import entity_registry as er
+
+        reg = er.async_get(self.hass)
+        select = reg.async_get(self.conf[CONF_MODE_SELECT])
+        if select is None or select.device_id is None:
+            return None
+        candidates: list[tuple[str, str, str | None]] = []
+        for ent in er.async_entries_for_device(reg, select.device_id):
+            if ent.domain != "number":
+                continue
+            state = self.hass.states.get(ent.entity_id)
+            unit = state.attributes.get("unit_of_measurement") if state else ent.unit_of_measurement
+            text = " ".join(
+                filter(None, [ent.entity_id, ent.original_name, ent.name, ent.translation_key])
+            )
+            candidates.append((ent.entity_id, text, unit))
+        return pick_max_soc_entity(candidates)
+
     async def async_load(self) -> None:
+        if self.device_max_soc_entity is None:
+            try:
+                self.device_max_soc_entity = self._detect_device_max_soc()
+            except Exception:  # noqa: BLE001 – Erkennung ist optional
+                _LOGGER.debug("Max-SoC-Limit des Geräts nicht automatisch gefunden", exc_info=True)
+            self.device_max_soc_auto = self.device_max_soc_entity is not None
+            if self.device_max_soc_auto:
+                _LOGGER.info("Geräte-Ladelimit automatisch erkannt: %s", self.device_max_soc_entity)
         data = await self._store.async_load()
         if not data:
             return
@@ -138,11 +169,11 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
 
     async def _async_sync_device_max_soc(self) -> None:
         """Max-SoC am Solakon setzen (begrenzt auch das PV-Laden) und danach wiederherstellen."""
-        entity = self.conf.get(CONF_MAX_SOC_NUMBER)
+        entity = self.device_max_soc_entity
         if not entity:
             return
         s = self.settings
-        active = self.enabled and not self.dry_run and s.max_soc_on
+        active = self.enabled and not self.dry_run and s.max_soc_on and s.max_soc_device_on
         current = self._read(entity)
         if current is None:
             return
@@ -257,7 +288,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             await self._set_number(entity, self.timeout)
 
     async def _async_restore_device_max_soc(self) -> None:
-        entity = self.conf.get(CONF_MAX_SOC_NUMBER)
+        entity = self.device_max_soc_entity
         if entity and self._orig_max_soc is not None:
             try:
                 await self._set_number(entity, self._orig_max_soc)

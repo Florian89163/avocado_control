@@ -17,7 +17,8 @@ Netzladen → Winter-Netzladen im Zeitfenster → Nulleinspeisung → Leerlauf.
 | Netzladen | lädt mit fester Leistung bis zum Ziel-SoC, danach zurück in die Nulleinspeisung |
 | Winter-Modus | höhere SoC-Reserve und gedrosselte Entladung |
 | Winter: Netzladen im Zeitfenster | im Winter-Modus nachts bis zum Winter-Ziel-SoC laden |
-| Max-SoC-Begrenzer | stoppt jedes Laden (Netz, Winter, manuell) bei „Max. SoC“, Wiederfreigabe nach Hysterese; mit optionaler Solakon-Max-SoC-Entität wird das Limit auch am Gerät gesetzt und begrenzt so das PV-Laden |
+| Max-SoC-Begrenzer | stoppt jedes Laden, das der Regler befiehlt (Netz, Winter, manuell), bei „Max. SoC“, Wiederfreigabe nach Hysterese |
+| Max-SoC auch am Gerät | setzt den Max-SoC zusätzlich als Ladelimit am Solakon („Maximaler Ladestand“) und deckelt so auch das autonome PV-Laden; alter Wert wird beim Ausschalten wiederhergestellt. Die Entität wird am Solakon-Gerät automatisch gefunden (Überschreibung unter Integration → Konfigurieren) |
 | SoC-Reserve beachten | Entladung stoppt am Min-SoC (gilt auch für die Winter-Reserve) |
 | Totband verwenden | kleine Abweichungen werden nicht nachgeregelt |
 | Änderungsbegrenzung pro Zyklus | begrenzt Sprünge der Sollleistung |
@@ -57,8 +58,17 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
 4. Plausibel? Dann *Simulation* ausschalten. Bei Problemen: *Regler aktiv* aus → Fernsteuerung wird freigegeben.
 
 ## Oberfläche
-`dashboards/avocado_dashboard.yaml` ist ein fertiges Dashboard (Schalter, Status, alle Parameter, Tuning-Hinweis).
-Einbau: Einstellungen → Dashboards → Dashboard hinzufügen → öffnen → Stift → ⋮ → Raw-Konfigurationseditor → Inhalt einfügen.
+`dashboards/avocado_dashboard.yaml` ist ein Dashboard mit vier Tabs:
+- **Übersicht** – Live/Simulation/Aus auf einen Blick, Hinweise (Messwerte fehlen, Batterie kalt, Wallbox lädt,
+  Gerät liefert weniger als angefordert, SoC-Reserve, Max-SoC), Energiefluss, Soll/Ist, SoC mit Reserve und Grenzen.
+- **Verlauf** – Netz, Soll, Batterie-Ist, Wechselrichter und SoC der letzten 6 h; Tagesverlauf Wallbox/Batterie/PV.
+- **Funktionen** – je Funktion ein Schalter; die Einstellungen erscheinen nur, wenn die Funktion an ist.
+- **Diagnose & Tuning** – PI-Parameter mit Regelabweichungs-Diagramm, Solakon-Rohwerte, alle Zustände.
+
+Voraussetzungen (HACS → Frontend): *Power Flow Card Plus* und *apexcharts-card*. Vor dem Einfügen die Platzhalter
+oben in der Datei (`sensor.NETZLEISTUNG`, `sensor.BATTERIE_SOC`, …) per Suchen & Ersetzen durch die eigenen
+Entitäten ersetzen. Einbau: Einstellungen → Dashboards → Dashboard hinzufügen → öffnen → Stift → ⋮ →
+Raw-Konfigurationseditor → Inhalt einfügen.
 Alle Entitäten haben feste IDs (`number.avocado_kp`, `switch.avocado_winter_on`, …), die Parameter sind aber auch
 auf der Geräteseite der Integration einstellbar. Das Regelintervall und der Fernsteuer-Timeout stehen unter
 Integration → Konfigurieren.

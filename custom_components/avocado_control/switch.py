@@ -21,6 +21,7 @@ SWITCHES = (
     ("s", "manual_on", "Manueller Modus (überschreibt alles)", "mdi:hand-pointing-right"),
     ("s", "soc_reserve_on", "SoC-Reserve beachten", "mdi:battery-lock"),
     ("s", "max_soc_on", "Max-SoC-Begrenzer", "mdi:battery-arrow-up"),
+    ("s", "max_soc_device_on", "Max-SoC auch am Gerät (begrenzt PV-Laden)", "mdi:battery-sync"),
     ("s", "deadband_on", "Totband verwenden", "mdi:arrow-collapse-horizontal"),
     ("s", "rate_limit_on", "Änderungsbegrenzung pro Zyklus", "mdi:speedometer-slow"),
     ("s", "idle_release_on", "Fernsteuerung im Leerlauf freigeben", "mdi:hand-back-left"),
@@ -47,6 +48,17 @@ class AvocadoSwitch(AvocadoEntity, SwitchEntity):
     @property
     def is_on(self) -> bool:
         return bool(getattr(self._target, self._key))
+
+    @property
+    def extra_state_attributes(self) -> dict | None:
+        if self._key != "max_soc_device_on":
+            return None
+        c = self.coordinator
+        return {
+            "geraete_entitaet": c.device_max_soc_entity,
+            "automatisch_erkannt": c.device_max_soc_auto,
+            "originalwert_gemerkt": c._orig_max_soc,
+        }
 
     async def _set(self, value: bool) -> None:
         setattr(self._target, self._key, value)

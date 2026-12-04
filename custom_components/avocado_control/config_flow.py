@@ -54,7 +54,7 @@ class AvocadoConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_MODE_SELECT): _entity("select"),
                 vol.Required(CONF_POWER_NUMBER): _entity("number"),
                 vol.Optional(CONF_TIMEOUT_NUMBER): _entity("number"),
-                vol.Optional(CONF_MAX_SOC_NUMBER): _entity("number"),
+                # Das Ladelimit des Geräts wird automatisch gesucht (Options-Flow: Überschreibung)
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema)
@@ -99,8 +99,8 @@ class AvocadoOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             data = {k: int(v) for k, v in user_input.items() if k != CONF_MAX_SOC_NUMBER}
-            # Immer speichern: ein leeres Feld ("") überschreibt den Wert aus der Einrichtung
-            # (Coordinator führt data und options zusammen), sonst ließe sich die Entität nie entfernen.
+            # Immer speichern: leer ("") = automatisch erkennen. Überschreibt auch einen Wert aus
+            # älteren Versionen, in denen das Feld noch in der Einrichtung stand.
             data[CONF_MAX_SOC_NUMBER] = user_input.get(CONF_MAX_SOC_NUMBER) or ""
             return self.async_create_entry(data=data)
         opts = self.config_entry.options

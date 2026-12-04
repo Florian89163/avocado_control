@@ -68,6 +68,30 @@ def guess_role(option: str) -> str | None:
     return f"{prefix}_{direction}{suffix}"
 
 
+_MAX_RE = re.compile(r"max", re.I)
+_MIN_RE = re.compile(r"min|netzbetrieb|grid", re.I)
+_SOC_RE = re.compile(r"soc|ladestand|charge.?level|state.?of.?charge|ladezustand", re.I)
+
+
+def pick_max_soc_entity(candidates: list[tuple[str, str, str | None]]) -> str | None:
+    """Wählt aus den Number-Entitäten des Solakon-Geräts das Max-SoC-Limit.
+
+    candidates: (entity_id, Name/Suchtext, Einheit). Nur Prozentwerte mit "max" und ohne "min" zählen;
+    ein Treffer mit SoC/Ladestand im Namen wird bevorzugt. Mehrdeutig -> None (lieber nichts schreiben).
+    """
+    hits = [
+        (eid, text)
+        for eid, text, unit in candidates
+        if unit == "%" and _MAX_RE.search(text) and not _MIN_RE.search(text)
+    ]
+    soc_hits = [eid for eid, text in hits if _SOC_RE.search(text)]
+    if len(soc_hits) == 1:
+        return soc_hits[0]
+    if not soc_hits and len(hits) == 1:
+        return hits[0][0]
+    return None
+
+
 def guess_roles(options: list[str]) -> dict[str, str]:
     """role -> Optionsname (erste passende Option je Rolle)."""
     out: dict[str, str] = {}

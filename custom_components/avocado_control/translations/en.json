@@ -9,8 +9,7 @@
           "soc_entity": "Battery SoC",
           "remote_mode_entity": "Remote control mode (select)",
           "remote_power_entity": "Remote power (number)",
-          "remote_timeout_entity": "Remote timeout (number, optional)",
-          "device_max_soc_entity": "Solakon max SoC limit (number, optional)"
+          "remote_timeout_entity": "Remote timeout (number, optional)"
         }
       },
       "modes": {
@@ -44,7 +43,10 @@
         "data": {
           "interval": "Control interval (s)",
           "timeout": "Remote timeout (s)",
-          "device_max_soc_entity": "Solakon max SoC limit (number, optional)"
+          "device_max_soc_entity": "Device charge limit (empty = detect automatically)"
+        },
+        "data_description": {
+          "device_max_soc_entity": "Only for the max SoC limiter: to also cap PV charging, the controller sets this charge limit on the Solakon (e.g. \"Maximum charge level\") and restores the previous value when switched off. Usually leave empty – the entity is found on the Solakon device automatically."
         }
       }
     }

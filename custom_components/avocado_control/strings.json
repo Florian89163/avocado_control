@@ -9,8 +9,7 @@
           "soc_entity": "Batterie-SoC",
           "remote_mode_entity": "Fernsteuer-Modus (select)",
           "remote_power_entity": "Fernsteuer-Leistung (number)",
-          "remote_timeout_entity": "Fernsteuer-Timeout (number, optional)",
-          "device_max_soc_entity": "Solakon Max-SoC-Limit (number, optional)"
+          "remote_timeout_entity": "Fernsteuer-Timeout (number, optional)"
         }
       },
       "modes": {
@@ -44,7 +43,10 @@
         "data": {
           "interval": "Regelintervall (s)",
           "timeout": "Fernsteuer-Timeout (s)",
-          "device_max_soc_entity": "Solakon Max-SoC-Limit (number, optional)"
+          "device_max_soc_entity": "Geräte-Ladelimit (leer = automatisch erkennen)"
+        },
+        "data_description": {
+          "device_max_soc_entity": "Nur für den Max-SoC-Begrenzer: Damit er auch das PV-Laden deckelt, setzt der Regler dieses Ladelimit am Solakon (z. B. „Maximaler Ladestand“) und stellt den alten Wert beim Ausschalten wieder her. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden."
         }
       }
     }

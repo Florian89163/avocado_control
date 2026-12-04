@@ -19,7 +19,12 @@ zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv,
 - `config_flow.py` – Einrichtung (2 Schritte) + Options-Flow. Modus-Zuordnung nachträglich nur durch
   Löschen/Neuanlegen änderbar.
 - Plattformen: sensor, binary_sensor, switch, select, number, time. Entity-IDs fest: `<domain>.avocado_<key>`.
-- `dashboards/avocado_dashboard.yaml` – Lovelace-Raw-Dashboard (Entity-IDs mit dem Code abgleichen!).
+- `dashboards/avocado_dashboard.yaml` – Lovelace-Raw-Dashboard, 4 Tabs (sections), braucht Power Flow Card Plus
+  und apexcharts-card. Fremde Entitäten als Platzhalter (`sensor.NETZLEISTUNG` …); Entity-IDs mit dem Code abgleichen!
+  Persönliche Fassung mit echten Entitäten in `dashboards/local/` (gitignored).
+- Geräte-Ladelimit (Max-SoC am Solakon): nicht mehr in der Einrichtung, sondern automatisch per Entity-Registry am
+  Gerät des Fernsteuer-Selects gesucht (`roles.pick_max_soc_entity`), Options-Flow überschreibt. Schalter
+  `max_soc_device_on`.
 - `simulation/index.html` – eigenständige Browser-Simulation mit JS-Port des Controllers.
   **Bei jeder Änderung an `controller.py` den JS-Port mitziehen** (bisher fehlt dort der Max-SoC-Begrenzer).
 

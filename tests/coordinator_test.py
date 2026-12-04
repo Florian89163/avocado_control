@@ -51,11 +51,11 @@ class Hass:
     def __init__(self, grid, soc): self.services = Services(); self.states = self; self._s = {"sensor.grid": grid, "sensor.soc": soc}
     def get(self, eid): return State(str(self._s[eid]))
 
-def make(grid=500, soc=50, roles=EN):
+def make(grid=500, soc=50, roles=EN, extra=None):
     entry = types.SimpleNamespace(
         data={"grid_power_entity": "sensor.grid", "soc_entity": "sensor.soc", "remote_mode_entity": "select.mode",
               "remote_power_entity": "number.power", "remote_timeout_entity": "number.timeout",
-              **{f"option_{k}": v for k, v in roles.items()}}, options={}, entry_id="x")
+              **{f"option_{k}": v for k, v in roles.items()}}, options=dict(extra or {}), entry_id="x")
     c = coord.AvocadoCoordinator(Hass(grid, soc), entry)
     c.enabled, c.dry_run = True, False
     return c
@@ -116,7 +116,7 @@ c.hass._s["sensor.soc"] = 76; d, calls = run(c); assert d.command == "charge" an
 c = make(soc=99, grid=500); c.settings.max_soc_on, c.settings.max_soc = True, 80
 d, calls = run(c); assert d.command == "discharge", d
 # 12) Max-SoC am Gerät setzen und wieder herstellen
-c = make(soc=50); c.conf["device_max_soc_entity"] = "number.devmax"; c.hass._s["number.devmax"] = 100
+c = make(soc=50); c.device_max_soc_entity = "number.devmax"; c.hass._s["number.devmax"] = 100
 c.settings.max_soc_on, c.settings.max_soc = True, 85
 d, calls = run(c); assert ("number", "set_value", 85.0) in calls, calls
 assert c._orig_max_soc == 100
@@ -132,8 +132,19 @@ for role, opt in (("bat_charge", "Battery Charge"), ("bat_discharge", "Battery D
     d, calls = run(c)
     assert d.command == "idle" and "SoC nicht verfügbar" in d.reason and calls[0][2] == "Disabled", (d, calls)
     assert not c.remote_active
-# 14) Options-Flow leert die Max-SoC-Entität ("") -> Gerät wird nicht angefasst
-c = make(soc=50); c.conf["device_max_soc_entity"] = ""
+# 14) Kein Geräte-Ladelimit gefunden/gewählt -> Gerät wird nicht angefasst
+c = make(soc=50); assert c.device_max_soc_entity is None
 c.settings.max_soc_on, c.settings.max_soc = True, 85
 d, calls = run(c); assert not any(x[2] == 85.0 for x in calls) and c._orig_max_soc is None, calls
+# Options-Flow: leeres Feld ("") bedeutet automatisch, fest gewählte Entität gilt direkt
+c = make(soc=50, extra={"device_max_soc_entity": ""}); assert c.device_max_soc_entity is None
+c = make(soc=50, extra={"device_max_soc_entity": "number.devmax"}); assert c.device_max_soc_entity == "number.devmax"
+# 15) Schalter "Max-SoC auch am Gerät" aus -> Begrenzer gilt nur fürs Netzladen, Gerät unberührt
+c = make(soc=50); c.device_max_soc_entity = "number.devmax"; c.hass._s["number.devmax"] = 100
+c.settings.max_soc_on, c.settings.max_soc, c.settings.max_soc_device_on = True, 85, False
+d, calls = run(c); assert not any(x[2] == 85.0 for x in calls) and c._orig_max_soc is None, calls
+# ... und beim Einschalten wird gesetzt, beim Ausschalten wiederhergestellt
+c.settings.max_soc_device_on = True; d, calls = run(c); assert ("number", "set_value", 85.0) in calls, calls
+c.hass._s["number.devmax"] = 85
+c.settings.max_soc_device_on = False; d, calls = run(c); assert ("number", "set_value", 100.0) in calls, calls
 print("Coordinator-Tests OK")
