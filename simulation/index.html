@@ -103,7 +103,7 @@ canvas{width:100%;display:block}
 
 <script>
 window.addEventListener('error',function(e){var b=document.getElementById('err');b.style.display='block';b.textContent='Fehler: '+e.message;});
-var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,wallbox_exclude_on:true,surplus_on:false,pv_reserve_on:false,wallbox_battery_first_on:false,manual_on:false,
+var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,wallbox_exclude_on:true,surplus_on:false,max_soc_on:false,max_soc:95,pv_reserve_on:false,wallbox_battery_first_on:false,manual_on:false,
  discharge_role:'inv_discharge_pv',charge_role:'inv_charge_pv',manual_role:'bat_charge',manual_power_w:600,
  target_grid_w:20,deadband_w:15,kp:0.3,ki:0.08,max_step_w:400,max_discharge_w:800,start_import_w:30,idle_cycles:6,min_soc:10,soc_hysteresis:3,wallbox_battery_w:0,max_charge_w:1200,surplus_max_w:800,surplus_offset_w:-30,surplus_hysteresis_w:50,surplus_min_w:50,pv_reserve_soc:60,pv_reserve_w:50,grid_charge_power_w:1000,grid_charge_target_soc:80,winter_min_soc:30,winter_target_soc:60,winter_max_discharge_w:600,winter_window_start:1,winter_window_end:5};
 var ROLES={
@@ -120,7 +120,7 @@ function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function inWindow(h,a,b){if(a===b)return false;if(a<b)return h>=a&&h<b;return h>=a||h<b;}
 
 function Controller(){this.pvCycle=null;this.reset();}
-Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;this.sActive=false;this.sFull=false;this.pvLim=false;this.pvCap=null;this.bFull=false;this.wbPv=0;this.pw=0;};
+Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;this.sActive=false;this.sFull=false;this.pvLim=false;this.pvCap=null;this.bFull=false;this.wbPv=0;this.pw=0;this.maxBlocked=false;};
 Controller.prototype.flow=function(){return this.cmd==='charge'?this.sp:this.cmd==='discharge'?-this.sp:0;};
 Controller.prototype.set=function(cmd,p,reason){this.cmd=cmd;this.sp=cmd==='idle'?0:p;return{cmd:cmd,p:Math.round(this.sp*10)/10,reason:reason};};
 // PV-Reserve – Port von Controller.update_pv_cycle: true = volle Entladung erlaubt
@@ -129,12 +129,21 @@ Controller.prototype.pvCycleUpd=function(s,soc){
   if(soc>=s.pv_reserve_soc)this.pvCycle=true;else if(soc<=minSoc)this.pvCycle=false;else if(this.pvCycle===null)this.pvCycle=false;
   return this.pvCycle||!s.pv_reserve_on;
 };
+// Max-SoC-Begrenzer – Port von Controller.update_max_soc: true = Laden gesperrt
+Controller.prototype.maxSocUpd=function(s,soc){
+  if(!s.max_soc_on)this.maxBlocked=false;
+  else if(this.maxBlocked){if(soc<s.max_soc-s.soc_hysteresis)this.maxBlocked=false;}
+  else if(soc>=s.max_soc)this.maxBlocked=true;
+  return this.maxBlocked;
+};
 function wallboxShare(s,wb){return (s.wallbox_exclude_on&&wb!=null)?Math.max(0,wb-Math.max(0,s.wallbox_battery_w)):0;}
 Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
+  this.maxSocUpd(s,soc);
   var d,raw=grid,full=this.pvCycleUpd(s,soc);this.pvLim=false;this.pvCap=null;
   this.exc=wallboxShare(s,wb);grid-=this.exc;this.wbPv=0;
-  // Akku zuerst (Port): Voll-Erkennung mit Hysterese (Ladeziel im JS-Port immer 100 %)
-  if(this.bFull&&soc<100-s.soc_hysteresis)this.bFull=false;else if(soc>=100)this.bFull=true;
+  // Akku zuerst (Port): Voll-Erkennung mit Hysterese (Ladeziel: Softstop bzw. 100 %)
+  var fullT=s.max_soc_on?s.max_soc:100;
+  if(this.bFull&&soc<fullT-s.soc_hysteresis)this.bFull=false;else if(soc>=fullT)this.bFull=true;
   var bf=s.wallbox_battery_first_on&&this.exc>0;
   if(s.grid_charge_on){d=this.gridCharge(s,soc,s.grid_charge_target_soc);if(d){this.sActive=false;return d;}}
   if(s.winter_on&&s.winter_grid_charge_on&&inWindow(hour,s.winter_window_start,s.winter_window_end)){d=this.gridCharge(s,soc,s.winter_target_soc);if(d){this.sActive=false;return d;}}
@@ -151,17 +160,17 @@ Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
   }
   return this.zero(s,grid,soc,minSoc,maxD,dt);
 };
-// Überschuss laden (AC) – Port von Controller._surplus (Ladeziel hier immer 100 %, Softstop fehlt im JS-Port)
+// Überschuss laden (AC) – Port von Controller._surplus
 Controller.prototype.surplus=function(s,grid,soc,act){
-  var target=100,has=act!=null;
+  var target=s.max_soc_on?s.max_soc:100,has=act!=null;
   if(this.sFull&&soc<target-s.soc_hysteresis)this.sFull=false;
   var limit=Math.max(0,Math.min(s.surplus_max_w,s.max_charge_w,1200));
   var charging=has?Math.max(0,-act):0;
-  var can=s.surplus_on&&has&&!this.sFull&&soc<target;
+  var can=s.surplus_on&&has&&!this.maxBlocked&&!this.sFull&&soc<target;
   if(this.sActive){
     var end=null;
     if(!s.surplus_on)end='aus';else if(!has)end='Ist-Leistung fehlt';
-    else if(soc>=target){this.sFull=true;end='Ladeziel';}
+    else if(this.maxBlocked||soc>=target){this.sFull=true;end='Ladeziel';}
     else if(grid>=s.surplus_offset_w+s.surplus_hysteresis_w&&charging<s.surplus_min_w)end='kein Überschuss';
     if(end){this.sActive=false;this.cmd='idle';this.sp=0;this.idle=0;return null;}
     var sp=this.sp;
@@ -180,6 +189,7 @@ Controller.prototype.surplus=function(s,grid,soc,act){
   return this.set('charge',Math.round(sp0),'Überschuss laden gestartet');
 };
 Controller.prototype.gridCharge=function(s,soc,target){
+  if(this.maxBlocked){this.done=true;return null;}
   if(this.done){if(soc<target-s.soc_hysteresis)this.done=false;else return null;}
   else if(soc>=target){this.done=true;return null;}
   this.blocked=false;
@@ -258,6 +268,7 @@ pr(z,S,"pv_reserve_w","PV-Reserve: Ladereserve",0,500,10,"W");
 var g=$('p-grid');
 pr(g,S,'grid_charge_target_soc','Ziel-SoC',10,100,1,'%');
 pr(g,S,'grid_charge_power_w','Ladeleistung',50,1200,10,'W');
+pr(g,S,'max_soc','Softstop: Max. SoC',50,100,1,'%');
 pr(g,S,'max_charge_w','Max. Ladeleistung',50,1200,10,'W');
 pr(g,S,'surplus_max_w','Überschuss: max. Ladeleistung',50,1200,10,'W');
 pr(g,S,'surplus_offset_w','Überschuss: Ziel-Netzwert',-200,50,5,'W');
@@ -278,7 +289,7 @@ pr(w,S,'winter_window_end','Netzladen bis',0,23.5,0.5,'',hh);
   mp.appendChild(i);mp.appendChild(v);
 })();
 
-var FUNCS=[['zero_export_on','Nulleinspeisung'],['grid_charge_on','Netzladen'],['winter_on','Winter-Modus'],['winter_grid_charge_on','Winter: Netzladen im Zeitfenster'],['soc_reserve_on','SoC-Reserve beachten'],['deadband_on','Totband verwenden'],['rate_limit_on','Änderungsbegrenzung'],['idle_release_on','Leerlauf freigeben'],['wallbox_exclude_on','Wallbox nicht aus dem Akku laden'],['wallbox_battery_first_on','Wallbox: Solarstrom erst in den Akku'],['surplus_on','Überschuss laden (AC)'],['pv_reserve_on','PV-Reserve (Akku schonen)'],['manual_on','Manueller Modus']];
+var FUNCS=[['zero_export_on','Nulleinspeisung'],['grid_charge_on','Netzladen'],['winter_on','Winter-Modus'],['winter_grid_charge_on','Winter: Netzladen im Zeitfenster'],['soc_reserve_on','SoC-Reserve beachten'],['deadband_on','Totband verwenden'],['rate_limit_on','Änderungsbegrenzung'],['idle_release_on','Leerlauf freigeben'],['wallbox_exclude_on','Wallbox nicht aus dem Akku laden'],['wallbox_battery_first_on','Wallbox: Solarstrom erst in den Akku'],['surplus_on','Überschuss laden (AC)'],['max_soc_on','Lade-Softstop (Max. SoC)'],['pv_reserve_on','PV-Reserve (Akku schonen)'],['manual_on','Manueller Modus']];
 var fbox=$('funcs');
 FUNCS.forEach(function(f){var b=document.createElement('button');b.textContent=f[1];b.dataset.k=f[0];b.addEventListener('click',function(){S[f[0]]=!S[f[0]];refreshUI();});fbox.appendChild(b);});
 function fillSel(id,key,keys){var el=$(id);keys.forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=ROLES[k].label;el.appendChild(o);});el.value=S[key];el.addEventListener('change',function(){S[key]=el.value;});}
@@ -286,7 +297,7 @@ var all=Object.keys(ROLES);
 fillSel('s-dis','discharge_role',all.filter(function(k){return ROLES[k].pi&&ROLES[k].dir==='discharge';}));
 fillSel('s-chg','charge_role',all.filter(function(k){return ROLES[k].pi&&ROLES[k].dir==='charge';}));
 fillSel('s-man','manual_role',all);
-[['remote','Fernsteuerung aktiv'],['charging','Netzladen läuft'],['surplus','Überschuss laden läuft'],['reserve','SoC-Reserve greift'],['pvres','PV-Reserve begrenzt'],['done','Ziel-SoC erreicht'],['window','Winter-Zeitfenster aktiv']].forEach(function(b){var s=document.createElement('span');s.className='bd';s.id='bd-'+b[0];s.textContent=b[1];$('badges').appendChild(s);});
+[['remote','Fernsteuerung aktiv'],['charging','Netzladen läuft'],['surplus','Überschuss laden läuft'],['reserve','SoC-Reserve greift'],['pvres','PV-Reserve begrenzt'],['done','Ziel-SoC erreicht'],['maxsoc','Softstop erreicht'],['window','Winter-Zeitfenster aktiv']].forEach(function(b){var s=document.createElement('span');s.className='bd';s.id='bd-'+b[0];s.textContent=b[1];$('badges').appendChild(s);});
 
 function refreshUI(){
   Array.prototype.forEach.call(fbox.children,function(b){b.classList.toggle('on',!!S[b.dataset.k]);});
@@ -335,8 +346,9 @@ function stepSim(){
   var dec,role=null;
   if(!st.enabled){ctl.reset();dec={cmd:'idle',p:0,reason:'Regler deaktiviert'};}
   else if(S.manual_on){
-    ctl.reset();var r=ROLES[S.manual_role];
-    if(r.dir){dec={cmd:r.dir,p:S.manual_power_w,reason:'Manuell: '+r.label};role=S.manual_role;}
+    var mb=ctl.maxBlocked;ctl.reset();ctl.maxBlocked=mb;var r=ROLES[S.manual_role];
+    if(r.dir==='charge'&&ctl.maxSocUpd(S,st.soc))dec={cmd:'idle',p:0,reason:'Manuell: Max-SoC ('+Math.round(S.max_soc)+' %) erreicht'};
+    else if(r.dir){dec={cmd:r.dir,p:S.manual_power_w,reason:'Manuell: '+r.label};role=S.manual_role;}
     else dec={cmd:'idle',p:0,reason:'Manuell: Aus (Gerät autonom)'};
   }else{
     dec=ctl.step(S,gridW,st.soc,st.hour,DT,st.wb?4000:0,-st.flow,st.pv);
@@ -359,7 +371,7 @@ function stepSim(){
   $('m-sp').textContent=(dec.cmd==='charge'?'+':dec.cmd==='discharge'?'−':'')+Math.round(dec.p)+' W';
   $('status').textContent=(st.dry&&st.enabled?'[Simulation] ':'')+dec.reason;
   $('amode').textContent=role?ROLES[role].label:ROLES.disabled.label;
-  var flags={remote:st.enabled&&!st.dry&&!!role,charging:dec.cmd==='charge'&&!ctl.sActive,surplus:ctl.sActive,reserve:ctl.blocked,pvres:ctl.pvLim,done:ctl.done,window:S.winter_on&&inWindow(st.hour,S.winter_window_start,S.winter_window_end)};
+  var flags={remote:st.enabled&&!st.dry&&!!role,charging:dec.cmd==='charge'&&!ctl.sActive,surplus:ctl.sActive,reserve:ctl.blocked,pvres:ctl.pvLim,done:ctl.done,maxsoc:ctl.maxBlocked,window:S.winter_on&&inWindow(st.hour,S.winter_window_start,S.winter_window_end)};
   for(var k in flags)$('bd-'+k).classList.toggle('on',!!flags[k]);
   hist.load.push(Math.round(load-st.pv-st.ext));hist.grid.push(Math.round(gridW));hist.bat.push(Math.round(st.flow));hist.soc.push(Math.round(st.soc*10)/10);
   for(var h in hist){if(hist[h].length>N)hist[h].shift();}

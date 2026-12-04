@@ -30,13 +30,14 @@ zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv,
 - `docs/` – ausführliche Doku (Funktionen, alle Entitäten, Technik, Hardware). Bei neuen Funktionen/Entitäten
   mitpflegen (Entitäten-Tabelle, Status-Texte, Versionstabelle in `docs/README.md`).
 - `simulation/index.html` – eigenständige Browser-Simulation mit JS-Port des Controllers.
-  **Bei jeder Änderung an `controller.py` den JS-Port mitziehen** (bisher fehlt dort der Max-SoC-Begrenzer; Wallbox-Ausnahme, Überschuss laden und PV-Reserve sind portiert).
+  **Bei jeder Änderung an `controller.py` den JS-Port mitziehen**; `tests/parity_test.py` vergleicht Python und JS (Zufallsszenarien) und schlägt bei Abweichung fehl. Der Port ist vollständig (inkl. Max-SoC-Softstop).
 
 ## Tests (alle müssen grün sein)
 ```
 python3 tests/sim.py
 python3 tests/roles_test.py
 python3 tests/coordinator_test.py   # HA-Stubs, prüft geschriebene Modi/Werte
+python3 tests/parity_test.py        # Python-Controller gegen JS-Port der Simulation (braucht Node.js)
 python3 tests/pi_tuning.py          # Tuning-Analyse (kein Pass/Fail)
 ```
 Nächster Schritt: echte HA-Tests mit `pip install -r requirements_test.txt`
