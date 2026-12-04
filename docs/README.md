@@ -1,0 +1,50 @@
+# Dokumentation – Avocado 22 Pro Regler
+
+Custom Integration für Home Assistant, die den Avocado 22 Pro (= Solakon ONE / FoxESS MQ-2200) regelt.
+Die Solakon-ONE-Integration bleibt Datenquelle und Geräteschnittstelle (Modbus TCP); dieser Regler liest
+ihre Sensoren und schreibt nur in ihre Fernsteuer-Entitäten (Modus, Leistung, Timeout, optional Max-SoC).
+
+| Dokument | Inhalt |
+|---|---|
+| [Funktionen](funktionen.md) | Was jede Funktion tut, wann sie greift, Reihenfolge im Regelzyklus, Beispiele |
+| [Entitäten](entitaeten.md) | Alle 62 Entitäten mit ID, Bereich, Standardwert und Erklärung; Status-Texte |
+| [Technik](technik.md) | Aufbau des Codes, Regelzyklus, Schreibreihenfolge, Failsafe, Persistenz, Einrichtung, Tests |
+| [Hardware & Energiefluss](hardware.md) | Wie Solakon, Hoymiles, Wallbox und Netz zusammenspielen (gemessen) |
+
+Kurzüberblick für Einsteiger: [README im Hauptverzeichnis](../README.md).
+
+## Auf einen Blick
+
+```
+              ┌──────────────── Home Assistant ────────────────┐
+  Netzzähler ─┤ sensor Netzleistung (+Bezug / −Einspeisung)    │
+  Solakon ────┤ SoC, Ist-Leistung, PV-Leistung                 │
+  Wallbox ────┤ Wallbox-Leistung (optional)                    │
+              │                                                │
+              │   avocado_control                              │
+              │   ┌─────────────┐   ┌──────────────────────┐   │
+              │   │ Coordinator │──▶│ Controller.step()    │   │
+              │   │ alle 5 s    │◀──│ (reine Logik)        │   │
+              │   └─────┬───────┘   └──────────────────────┘   │
+              │         │ schreibt                             │
+              │         ▼                                      │
+              │   Solakon: Fernsteuer-Modus → Timeout → Leistung│
+              └────────────────────────────────────────────────┘
+```
+
+Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** → **Überschuss laden (AC)** →
+**Nulleinspeisung** (ggf. begrenzt durch PV-Reserve, Wallbox-Ausnahme, „Akku zuerst“) → **Leerlauf**.
+
+## Versionen
+
+| Version | Neu |
+|---|---|
+| 0.5.0 | Nulleinspeisung (PI), Netzladen, Winter-Modus, Max-SoC, manueller Modus, alle 9 Solakon-Modi |
+| 0.5.1 | Failsafe im manuellen Modus ohne SoC; Max-SoC-Entität im Options-Flow entfernbar |
+| 0.6.0 | Geräte-Ladelimit automatisch erkennen; Dashboard mit vier Tabs |
+| 0.6.1 | Max-SoC als Lade-Softstop (Geräte-Limit optional) |
+| 0.7.0 | Wallbox nicht aus dem Akku laden |
+| 0.8.0 | Überschuss laden (AC) |
+| 0.8.1 | PV-Reserve (Akku schonen) |
+| 0.8.2 | Ziel-Netzwert auch negativ (leicht einspeisen) |
+| 0.8.3 | Wallbox: Solarstrom erst in den Akku („Akku zuerst“) |

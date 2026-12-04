@@ -4,6 +4,9 @@ Custom Integration, die den Avocado 22 Pro (= Solakon ONE / FoxESS MQ-2200) übe
 **Solakon-ONE-Integration** regelt. Die Solakon-Integration bleibt Datenquelle und Schnittstelle
 zum Gerät; dieser Regler schreibt nur in deren Fernsteuer-Entitäten.
 
+**Ausführliche Dokumentation:** [docs/](docs/README.md) – [Funktionen](docs/funktionen.md),
+[alle Entitäten](docs/entitaeten.md), [Technik](docs/technik.md), [Hardware & Energiefluss](docs/hardware.md).
+
 ## Funktionen
 Jede Funktion hat einen eigenen Schalter (alle Entitäten legt die Integration selbst an, es sind keine
 manuellen Helfer wie input_boolean oder input_number nötig). Priorität pro Zyklus:
@@ -44,9 +47,9 @@ Wechselrichter entladen/laden (AC zuerst). Danach wählst du je Funktion den Mod
 Teilen sich Lade- und Entlade-Modus dieselbe Option (ein einziger Leistungs-Modus), steckt die Richtung
 automatisch im Vorzeichen (negativ = laden).
 
-Hilfsentitäten (nur lesen): Status, Sollleistung, Regelabweichung, Befehl, Wallbox ausgenommen, Überschuss: freie Ladeleistung
+Hilfsentitäten (nur lesen): Status, Sollleistung, Regelabweichung, Befehl, Aktiver Solakon-Modus, Wallbox ausgenommen, Überschuss: freie Ladeleistung
 (für eine Hoymiles-Drosselung: erst drosseln, wenn 0 W) sowie die Binärsensoren
-Fernsteuerung aktiv, Netzladen läuft, Überschuss laden läuft, SoC-Reserve greift, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv.
+Fernsteuerung aktiv, Netzladen läuft, Überschuss laden läuft, SoC-Reserve greift, PV-Reserve begrenzt, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv.
 Failsafe: Sensor ausgefallen, Regler aus oder Integration entladen → Fernsteuerung wird freigegeben;
 zusätzlich läuft der Fernsteuer-Timeout des Geräts.
 
@@ -58,8 +61,9 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
 1. Netz-Sensor wählen: Leistung in W, **positiv = Bezug**. (Umgekehrtes Vorzeichen → per Template-Sensor drehen.)
    Optional den Leistungssensor der Wallbox angeben (auch später unter Integration → Konfigurieren).
    Für „Überschuss laden“ muss der Netzsensor auch Einspeisung zeigen (negativ), nicht nur Bezug.
-2. Modus-Zuordnung: Optionen des Fernsteuer-Modus zuordnen (Aus / Entladen / Laden). Falls dein Gerät nur einen
-   Leistungs-Modus mit vorzeichenbehafteter Leistung kennt: "Leistung mit Vorzeichen" aktivieren.
+2. Modus-Zuordnung: Optionen des Fernsteuer-Modus den neun Modi zuordnen (Vorschläge sind vorausgefüllt; Pflicht:
+   „Aus“ und ein Entlade-Modus). Kennt dein Gerät nur einen Leistungs-Modus, ordne ihn Laden und Entladen zu –
+   die Richtung steckt dann automatisch im Vorzeichen.
 3. **Simulation an lassen**, Schalter "Nulleinspeisung" + "Regler aktiv" einschalten, Sensor *Sollleistung Batterie*
    und *Status* beobachten (negativ = Entladen, positiv = Laden).
 4. Plausibel? Dann *Simulation* ausschalten. Bei Problemen: *Regler aktiv* aus → Fernsteuerung wird freigegeben.
@@ -91,4 +95,9 @@ Startwerte Kp 0,3 / Ki 0,08 (bei 5 s Intervall). Schwingt die Leistung, zuerst K
 schwingen, sobald das Gerät ≥ 1 Zyklus Verzögerung hat. Ki*Intervall ist intern auf 0,8 begrenzt.
 
 ## Tests
-`python3 tests/sim.py` – Simulation der Regelungslogik (ohne Home Assistant).
+- `tests/sim.py` – Regelungslogik aller Funktionen (ohne Home Assistant)
+- `tests/roles_test.py` – Modus-Zuordnung und automatische Entitäts-Erkennung
+- `tests/coordinator_test.py` – Coordinator mit HA-Stubs (geschriebene Modi/Werte, Failsafe)
+- `tests/pi_tuning.py` – PI-Tuning-Analyse (kein Pass/Fail)
+
+Ausführlich: [docs/technik.md](docs/technik.md#tests).

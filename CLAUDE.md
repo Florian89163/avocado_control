@@ -27,6 +27,8 @@ zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv,
 - Geräte-Ladelimit (Max-SoC am Solakon): nicht mehr in der Einrichtung, sondern automatisch per Entity-Registry am
   Gerät des Fernsteuer-Selects gesucht (`roles.pick_max_soc_entity`), Options-Flow überschreibt. Schalter
   `max_soc_device_on`.
+- `docs/` – ausführliche Doku (Funktionen, alle Entitäten, Technik, Hardware). Bei neuen Funktionen/Entitäten
+  mitpflegen (Entitäten-Tabelle, Status-Texte, Versionstabelle in `docs/README.md`).
 - `simulation/index.html` – eigenständige Browser-Simulation mit JS-Port des Controllers.
   **Bei jeder Änderung an `controller.py` den JS-Port mitziehen** (bisher fehlt dort der Max-SoC-Begrenzer; Wallbox-Ausnahme, Überschuss laden und PV-Reserve sind portiert).
 
