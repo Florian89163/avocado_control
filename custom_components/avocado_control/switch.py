@@ -29,6 +29,7 @@ SWITCHES = (
     ("s", "wallbox_battery_first_on", "Wallbox: Solarstrom erst in den Akku", "mdi:battery-charging-high"),
     ("s", "surplus_on", "Überschuss laden (AC)", "mdi:solar-power-variant"),
     ("s", "pv_reserve_on", "PV-Reserve (Akku schonen)", "mdi:solar-power"),
+    ("s", "hoymiles_on", "Hoymiles-Limit (Ahoy)", "mdi:solar-panel-large"),
 )
 
 
@@ -76,6 +77,12 @@ class AvocadoSwitch(AvocadoEntity, SwitchEntity):
                 "automatisch_erkannt": c.pv_auto,
                 "pv_leistung_w": c.pv_w,
                 "entladezyklus": None if cycle is None else ("voll" if cycle else "nur PV"),
+            }
+        if self._key == "hoymiles_on":
+            return {
+                "mqtt_topic": c.hoy_topic or None,
+                "limit_w": c.controller.hoy_limit_w,
+                "zuletzt_gesendet_w": c.hoy_last_w,
             }
         if self._key != "max_soc_device_on":
             return None

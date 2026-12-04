@@ -21,6 +21,7 @@ CONF_WALLBOX = "wallbox_power_entity"  # optional: Wallbox-Leistung in W (wird b
 CONF_ACTUAL_POWER = "actual_power_entity"  # optional: Ist-Leistung des Solakon (+ Abgabe, − AC-Laden)
 CONF_PV_POWER = "pv_power_entity"  # optional: PV-Leistung des Solakon (für die PV-Reserve)
 CONF_MAX_SOC_NUMBER = "device_max_soc_entity"  # optional: Max-SoC-Limit des Solakon
+CONF_HOY_TOPIC = "hoymiles_limit_topic"  # optional: MQTT-Topic des Ahoy-DTU-Limits, z. B. HM800/ctrl/limit/0
 CONF_OPT_PREFIX = "option_"  # + Rollenschlüssel, z. B. option_inv_discharge_pv
 
 # Options
@@ -28,5 +29,7 @@ CONF_INTERVAL = "interval"
 CONF_TIMEOUT = "timeout"
 DEFAULT_INTERVAL = 5
 DEFAULT_TIMEOUT = 120
+
+HOY_REFRESH_S = 300  # Limit alle 5 min erneut senden (nicht-persistentes Limit geht beim Neustart des Hoymiles verloren)
 
 STORE_VERSION = 1

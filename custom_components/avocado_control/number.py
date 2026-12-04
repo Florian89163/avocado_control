@@ -51,6 +51,14 @@ SPECS = (
     Spec("surplus_offset_w", "Überschuss: Ziel-Netzwert", -200, 50, 5, W),
     Spec("surplus_hysteresis_w", "Überschuss: Hysterese", 10, 200, 5, W),
     Spec("surplus_min_w", "Überschuss: Mindestleistung", 0, 300, 10, W),
+    # Hoymiles-Limit (Ahoy)
+    Spec("hoy_max_w", "Hoymiles: volles Limit", 100, 1500, 10, W),
+    Spec("hoy_base_w", "Hoymiles: Festwert bei vollem Akku", 0, 600, 10, W),
+    Spec("hoy_step_w", "Hoymiles: Schrittweite", 10, 200, 10, W),
+    Spec("hoy_interval_cycles", "Hoymiles: Abstand zwischen Änderungen (Zyklen)", 1, 10, 1, None),
+    Spec("hoy_retry_cycles", "Hoymiles: Rückweg-Probe nach (Zyklen)", 10, 300, 10, None),
+    Spec("hoy_export_w", "Hoymiles: Einspeise-Toleranz", 0, 300, 10, W),
+    Spec("hoy_export_cycles", "Hoymiles: max. Einspeisedauer (Zyklen)", 1, 30, 1, None),
     # Winter
     Spec("winter_min_soc", "Winter: Min. SoC", 5, 80, 1, PERCENTAGE),
     Spec("winter_target_soc", "Winter: Ziel-SoC (Netzladen)", 10, 100, 1, PERCENTAGE),

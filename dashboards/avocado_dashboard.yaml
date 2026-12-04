@@ -453,6 +453,61 @@ views:
             grid_options:
               columns: 12
 
+      # ---- Hoymiles-Limit (Ahoy)
+      - type: grid
+        cards:
+          - type: heading
+            heading: Hoymiles-Limit (Ahoy)
+            icon: mdi:solar-panel-large
+          - type: tile
+            entity: switch.avocado_hoymiles_on
+            name: Hoymiles führen
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: sensor.avocado_hoymiles_limit
+            name: Aktuelles Limit
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_hoy_max_w
+            name: Volles Limit (Akku lädt)
+            icon: mdi:solar-panel-large
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_hoy_base_w
+            name: Festwert bei vollem Akku
+            icon: mdi:target
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_hoy_step_w
+            name: Schrittweite
+            icon: mdi:stairs
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: markdown
+            text_only: true
+            content: >
+              Solange der Akku laden kann, läuft der Hoymiles mit vollem Limit. Ist der Akku voll, geht er auf den
+              Festwert; den Rest regelt der Solakon per Nulleinspeisung. Reicht die Solakon-PV nicht, hebt der
+              Hoymiles schrittweise an, bevor Akku-Strom fließt. Das Limit geht per MQTT-Topic an Ahoy (Topic im
+              Konfigurieren-Dialog). Gesendet wird nur außerhalb der Simulation. Zuletzt gesendet:
+              **{{ state_attr('switch.avocado_hoymiles_on', 'zuletzt_gesendet_w') or '–' }} W**.
+
       # ---- PV-Reserve: nach der SoC-Reserve erst wieder voll entladen, wenn der Akku aufgeladen ist
       - type: grid
         cards:

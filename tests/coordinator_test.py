@@ -44,9 +44,11 @@ EN = {"disabled": "Disabled", "inv_discharge_pv": "INV Discharge (PV Priority)",
 class State:
     def __init__(self, s): self.state = s
 class Services:
-    def __init__(self): self.calls = []
+    def __init__(self): self.calls = []; self.fail_mqtt = False
     async def async_call(self, domain, service, data, blocking=False):
-        self.calls.append((domain, service, data.get("option", data.get("value"))))
+        if self.fail_mqtt and domain == "mqtt":
+            raise RuntimeError("MQTT nicht verfügbar")
+        self.calls.append((domain, service, data.get("option", data.get("value", data.get("payload")))))
 class Hass:
     def __init__(self, grid, soc): self.services = Services(); self.states = self; self._s = {"sensor.grid": grid, "sensor.soc": soc}
     def get(self, eid): return State(str(self._s[eid]))
@@ -177,4 +179,41 @@ assert d.power_w == 0 and "PV-Leistung fehlt" in d.reason, d
 c.hass._s["sensor.soc"] = 65; d, calls = run(c)
 assert c.controller.pv_cycle is True and not c.controller.pv_reserve_limited, d
 c = make(grid=600, soc=40, extra={"pv_power_entity": ""}); assert c.pv_entity is None
+# 19) Hoymiles-Limit per MQTT (Ahoy): nur bei Änderung, Freigabe = volles Limit, Simulation schreibt nichts
+HT = {"hoymiles_limit_topic": "HM800/ctrl/limit/0"}
+mq = lambda calls: [x[2] for x in calls if x[0] == "mqtt"]
+c = make(soc=50, extra=HT); c.settings.hoymiles_on = True
+d, calls = run(c); assert mq(calls) == ["1150W"], calls                   # Akku nicht voll: volles Limit
+assert c.hoy_last_w == 1150 and c._data_to_save()["hoy_limit_written"] == 1150
+d, calls = run(c); assert mq(calls) == [], calls                           # unverändert: nicht erneut senden
+c.hass._s["sensor.soc"] = 100; d, calls = run(c)
+assert mq(calls) == ["120W"] and c.hoy_last_w == 120, calls                # Akku voll: Festwert
+d, calls = run(c); assert mq(calls) == [], calls
+t0 = coord.monotonic()
+coord.monotonic = lambda: t0 + 301; d, calls = run(c)
+assert mq(calls) == ["120W"], calls                                        # Auffrischen nach 5 min (Hoymiles-Neustart)
+coord.monotonic = lambda: t0 + 302; d, calls = run(c); assert mq(calls) == [], calls
+c.enabled = False; d, calls = run(c)
+assert mq(calls) == ["1150W"] and c.hoy_last_w is None, calls              # Regler aus: volles Limit, einmalig
+d, calls = run(c); assert mq(calls) == [], calls
+c.enabled = True; d, calls = run(c); assert mq(calls) == ["120W"], calls
+c.settings.hoymiles_on = False; d, calls = run(c)
+assert mq(calls) == ["1150W"] and c.hoy_last_w is None, calls              # Schalter aus: freigeben
+c.settings.hoymiles_on = True; c.settings.manual_on = True; run(c)
+d, calls = run(c); assert mq(calls) == [], calls                           # manuell: schon frei, nichts senden
+c = make(soc=100, extra=HT); c.settings.hoymiles_on = True; run(c)
+c.hass._s["sensor.soc"] = "unavailable"; d, calls = run(c)
+assert mq(calls) == ["1150W"], calls                                       # Failsafe (Messwert fehlt): Hoymiles frei
+c = make(soc=100, extra=HT); c.settings.hoymiles_on = True; c.dry_run = True
+d, calls = run(c); assert mq(calls) == [] and c.hoy_last_w is None, calls   # Simulation: nichts senden
+c = make(soc=100); c.settings.hoymiles_on = True
+d, calls = run(c); assert mq(calls) == [] and "kein MQTT-Topic" in d.reason, d   # ohne Topic: Hinweis, nichts senden
+c = make(soc=100, extra=HT); c.settings.hoymiles_on = True; c.hass.services.fail_mqtt = True
+d, calls = run(c); assert d.command == "discharge" and c.hoy_last_w is None, d    # MQTT-Fehler stört den Regler nicht
+c.hass.services.fail_mqtt = False; d, calls = run(c); assert mq(calls) == ["120W"], calls   # ... nächster Zyklus sendet nach
+c = make(soc=100, extra=HT); c.settings.hoymiles_on, c.settings.hoy_base_w = True, 200
+d, calls = run(c); assert mq(calls) == ["200W"], calls                     # Festwert einstellbar
+# Persistenz: nach HA-Neustart gemerktes Limit -> bei Regler aus wird freigegeben
+c = make(soc=100, extra=HT); c.hoy_last_w = 120; c.enabled = False
+d, calls = run(c); assert mq(calls) == ["1150W"] and c.hoy_last_w is None, calls
 print("Coordinator-Tests OK")

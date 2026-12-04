@@ -47,13 +47,15 @@
           "device_max_soc_entity": "Geräte-Ladelimit (leer = automatisch erkennen)",
           "wallbox_power_entity": "Wallbox-Leistung (leer = keine Wallbox)",
           "actual_power_entity": "Ist-Leistung des Solakon (leer = automatisch erkennen)",
-          "pv_power_entity": "PV-Leistung des Solakon (leer = automatisch erkennen)"
+          "pv_power_entity": "PV-Leistung des Solakon (leer = automatisch erkennen)",
+          "hoymiles_limit_topic": "Hoymiles-Limit: MQTT-Topic (leer = keine Anbindung)"
         },
         "data_description": {
           "device_max_soc_entity": "Nur für den Lade-Softstop mit eingeschaltetem Schalter „Softstop zusätzlich als Geräte-Ladelimit“: Damit er auch das PV-Laden deckelt, setzt der Regler dieses Ladelimit am Solakon (z. B. „Maximaler Ladestand“) und stellt den alten Wert beim Ausschalten wieder her. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden.",
           "wallbox_power_entity": "Leistungssensor der Wallbox in W (z. B. Webasto Next „Wirkleistung Gesamt“). Der Regler zieht diese Leistung vom Netzbezug ab, bevor er die Entladung berechnet – der Akku versorgt dann nur das Haus, nicht das Auto. Ein- und ausschaltbar über den Schalter „Wallbox nicht aus dem Akku laden“.",
           "actual_power_entity": "Nur für „Überschuss laden (AC)“: Leistung des Solakon an seinem Netzanschluss (+ Abgabe, − AC-Laden), bei der Solakon-Integration „Leistung“. Damit erkennt der Regler, wie weit das Gerät die Ladeleistung schon hochgefahren hat. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden.",
-          "pv_power_entity": "Nur für die PV-Reserve: gesamte PV-Leistung am Solakon (DC-Eingang), bei der Solakon-Integration „PV Leistung“. Im Schonbetrieb gibt das Gerät höchstens PV − Ladereserve ab. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden."
+          "pv_power_entity": "Nur für die PV-Reserve: gesamte PV-Leistung am Solakon (DC-Eingang), bei der Solakon-Integration „PV Leistung“. Im Schonbetrieb gibt das Gerät höchstens PV − Ladereserve ab. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden.",
+          "hoymiles_limit_topic": "Nur für die Funktion „Hoymiles-Limit (Ahoy)“: MQTT-Topic, über das der Regler das Leistungslimit des Hoymiles setzt, z. B. HM800/ctrl/limit/0 (Ahoy-DTU, nicht persistent, Payload z. B. 600W). Voraussetzung: MQTT-Integration in Home Assistant. Leer lassen = Funktion ohne Wirkung."
         }
       }
     }

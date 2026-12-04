@@ -25,6 +25,7 @@ async def async_setup_entry(
             ActiveModeSensor(c),
             WallboxExcludedSensor(c),
             SurplusHeadroomSensor(c),
+            HoymilesLimitSensor(c),
         ]
     )
 
@@ -180,3 +181,32 @@ class SurplusHeadroomSensor(AvocadoEntity, SensorEntity):
     def extra_state_attributes(self) -> dict:
         c = self.coordinator
         return {"ist_leistung_w": c.actual_w, "laedt": c.controller.surplus_active}
+
+
+class HoymilesLimitSensor(AvocadoEntity, SensorEntity):
+    """Gewünschtes Hoymiles-Limit (leer = Funktion aus). Gesendet wird nur außerhalb der Simulation."""
+
+    _domain = "sensor"
+    _attr_name = "Hoymiles-Limit"
+    _attr_icon = "mdi:solar-panel-large"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "hoymiles_limit")
+
+    @property
+    def native_value(self) -> float | None:
+        c = self.coordinator
+        return c.controller.hoy_limit_w if c.settings.hoymiles_on else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        c = self.coordinator
+        return {
+            "mqtt_topic": c.hoy_topic or None,
+            "zuletzt_gesendet_w": c.hoy_last_w,
+            "akku_voll": c.controller.battery_full,
+            "simulation": c.dry_run,
+        }

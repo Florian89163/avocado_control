@@ -191,10 +191,11 @@ dann zu niedrig. Hält die PV nicht mit (Akku würde liefern), wird 12 Zyklen ni
 Ergebnis: der Akku bleibt ≈ 0 W, das Auto bekommt die PV. Attribute am Wallbox-Schalter:
 `pv_an_wallbox_w`, `akku_voll`; Status-Zusatz „– Akku voll: PV an die Wallbox“.
 
-## 11b. Hoymiles-Limit (Ahoy-DTU) – in Arbeit
+## 11b. Hoymiles-Limit (Ahoy-DTU)
 
-**Stand:** Logik im Controller und in der Simulation fertig und getestet; die Home-Assistant-Anbindung
-(Schalter, Number-Entitäten, Schreiben ins Ahoy-Limit, Dashboard, Übersetzung) fehlt noch.
+Schalter *Hoymiles-Limit (Ahoy)* (Standard aus). Das Limit geht per MQTT an die Ahoy-DTU: Topic im
+Konfigurieren-Dialog (z. B. `HM800/ctrl/limit/0`), Payload z. B. `600W` – absolut und **nicht persistent**
+(schont den Flash des Wechselrichters). Voraussetzung: MQTT-Integration in Home Assistant.
 
 Ziel: Der Avocado hat Vorrang und ist der feine Regler, der Hoymiles bekommt nur ein Limit (Festwert).
 
@@ -208,7 +209,12 @@ Ziel: Der Avocado hat Vorrang und ist der feine Regler, der Hoymiles bekommt nur
   als die *Einspeise-Toleranz* (50 W) ein, wird das Limit schrittweise gesenkt. Zusätzlich eine Probe nach
   *Rückweg-Probe* Zyklen (Standard 60): Bei voller, abgeregelter PV ist nicht erkennbar, wie viel möglich wäre.
   Reicht die PV nicht mehr, hebt die Regel oben sofort wieder an (kurzer, kleiner Akku-Bezug).
-- **Ohne Ist- oder PV-Wert** bleibt das Limit stehen. Schalter aus: kein Limit (`None`).
+- **Ohne Ist- oder PV-Wert** bleibt das Limit stehen. Schalter aus: kein Limit.
+- **Senden:** nur bei Änderung, dazu alle 5 Minuten erneut (das nicht-persistente Limit geht verloren, wenn
+  der Hoymiles neu startet, z. B. nachts). Das zuletzt gesendete Limit wird gespeichert.
+- **Freigabe = volles Limit** (einmalig, nur wenn der Regler zuvor begrenzt hat): Regler aus, Simulation,
+  Schalter aus, manueller Modus, Failsafe (Messwert fehlt). In der Simulation wird nichts gesendet.
+- Fehlt das Topic, passiert nichts; der Status zeigt „(Hoymiles: kein MQTT-Topic gewählt)“.
 
 ## 12. Manueller Modus
 

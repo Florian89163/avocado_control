@@ -47,13 +47,15 @@
           "device_max_soc_entity": "Device charge limit (empty = detect automatically)",
           "wallbox_power_entity": "Wallbox power (empty = no wallbox)",
           "actual_power_entity": "Solakon actual power (empty = detect automatically)",
-          "pv_power_entity": "Solakon PV power (empty = detect automatically)"
+          "pv_power_entity": "Solakon PV power (empty = detect automatically)",
+          "hoymiles_limit_topic": "Hoymiles limit: MQTT topic (empty = not connected)"
         },
         "data_description": {
           "device_max_soc_entity": "Only for the charge soft stop with the switch \"Soft stop also as device charge limit\" turned on: to also cap PV charging, the controller sets this charge limit on the Solakon (e.g. \"Maximum charge level\") and restores the previous value when switched off. Usually leave empty – the entity is found on the Solakon device automatically.",
           "wallbox_power_entity": "Power sensor of the wallbox in W (e.g. Webasto Next \"Active power total\"). The controller subtracts this power from the grid import before calculating the discharge, so the battery supplies only the house, not the car. Can be toggled with the switch \"Wallbox nicht aus dem Akku laden\".",
           "actual_power_entity": "Only for surplus charging (AC): power of the Solakon at its grid connection (+ output, − AC charging), called \"Power\"/\"Leistung\" in the Solakon integration. Lets the controller see how far the device has already ramped up the charging power. Usually leave empty – the entity is found on the Solakon device automatically.",
-          "pv_power_entity": "Only for the PV reserve: total PV power of the Solakon (DC input), called \"PV Leistung\"/\"PV power\" in the Solakon integration. In protection mode the device outputs at most PV − charge reserve. Usually leave empty – the entity is found on the Solakon device automatically."
+          "pv_power_entity": "Only for the PV reserve: total PV power of the Solakon (DC input), called \"PV Leistung\"/\"PV power\" in the Solakon integration. In protection mode the device outputs at most PV − charge reserve. Usually leave empty – the entity is found on the Solakon device automatically.",
+          "hoymiles_limit_topic": "Only for the \"Hoymiles limit (Ahoy)\" function: MQTT topic used to set the Hoymiles power limit, e.g. HM800/ctrl/limit/0 (Ahoy-DTU, non-persistent, payload e.g. 600W). Requires the MQTT integration in Home Assistant. Leave empty to disable."
         }
       }
     }

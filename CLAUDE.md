@@ -10,7 +10,7 @@ Nulleinspeisung (PI-Regler), Netzladen bis Ziel-SoC, Winter-Modus (höhere Reser
 Lade-Softstop/Max-SoC (Integration stoppt ihr eigenes Laden; optional auch als Geräte-Limit, Standard aus),
 Wallbox-Ausnahme (optionaler Wallbox-Sensor wird vom Netzbezug abgezogen, erlaubter Akku-Anteil, optional „Akku zuerst“: Überschuss in den Akku, bei vollem Akku PV ans Auto), 
 Überschuss laden (AC-Laden im Modus „Wechselrichter laden“, Stellwert aus der Ist-Leistung, kein PI), PV-Reserve (nach der SoC-Reserve bis zur Zyklus-Schwelle nur PV − Reserve abgeben, PV-Sensor automatisch), manueller Modus, alle 9 Solakon-Modi
-zuordenbar. In Arbeit (Branch `claude/hoymiles-ahoy-regelung`): Hoymiles-Limit über Ahoy-DTU (MQTT) – Logik in `controller.py`/Simulation fertig, HA-Anbindung fehlt (Schalter `hoymiles_on`, Numbers, Schreiben ins Ahoy-Limit, Dashboard, Übersetzung). Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
+zuordenbar. Hoymiles-Limit über Ahoy-DTU (MQTT, Topic im Options-Flow, Payload „600W“, nicht persistent): Akku voll → Festwert, sonst voll; Logik in `controller.py` (`update_hoymiles`), Senden in `coordinator.py` (`_async_sync_hoymiles`). Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
 
 ## Aufbau
 - `controller.py` – reine Logik, keine HA-Importe. `Settings` (Dataclass, alle Schalter/Parameter),
@@ -53,6 +53,7 @@ Noch NIE gegen ein echtes Home Assistant gelaufen – Syntax per `py_compile` un
 - Geräte-Max-SoC: Originalwert merken, bei Aus/Simulation/Entladen wiederherstellen, nur bei Änderung schreiben.
 - Überschuss laden: nur echte Einspeisung (Netz ohne Wallbox-Abzug; Ausnahme nur mit Schalter „Wallbox: Solarstrom erst in den Akku“), beim Hochfahren nur senken, unter Mindestleistung 0,
   ohne Ist-Leistung kein Laden (kein Failsafe nötig, Rest regelt normal). Geräte-AC-Ladegrenze 1200 W.
+- Hoymiles-Limit: nur nicht-persistent senden (Payload „600W“ an `…/ctrl/limit/0`), nur bei Änderung + alle 5 min; Freigabe = volles Limit (Regler aus, Simulation, Schalter aus, manuell, Failsafe), in der Simulation nichts senden.
 - Regler: Geschwindigkeits-PI `du = Kp*(e-e_alt) + min(Ki*dt, 0.8)*e`, Fehler e = Netz − Ziel. Standard Kp 0,3 / Ki 0,08.
 
 ## Ungeklärt (am echten Gerät prüfen)
