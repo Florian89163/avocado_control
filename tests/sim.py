@@ -133,6 +133,66 @@ d, _ = wallbox_run(Settings(), -2500, 2300)                         # PV-Übersc
 assert d.command == IDLE, d                                         # Akku gibt nichts ab
 print("Wallbox OK")
 
+# 7c) Überschuss laden (AC): Hoymiles-Überschuss per AC-Laden in den Akku
+def surplus_run(s, house, hoy, cycles, soc=50.0, wallbox=None, actual_ok=True, c=None, dev=None):
+    """Gerät: AC-Laden steigt max. 170 W je 5-s-Zyklus (~34 W/s), Senken sofort; Entladen träge."""
+    c = c or Controller()
+    dev = dev if dev is not None else {"imp": 0.0, "out": 0.0}
+    d, grids = None, []
+    for i in range(cycles):
+        h = house(i) if callable(house) else house
+        grid = h + (wallbox or 0) - hoy + dev["imp"] - dev["out"]
+        grids.append(grid)
+        actual = dev["out"] - dev["imp"] if actual_ok else None
+        d = c.step(s, grid, soc, time(12, 0), 5, wallbox_w=wallbox, actual_w=actual)
+        t_imp = d.power_w if d.command == CHARGE else 0.0
+        t_out = d.power_w if d.command == DISCHARGE else 0.0
+        dev["imp"] = t_imp if t_imp < dev["imp"] else min(t_imp, dev["imp"] + 170)
+        dev["out"] += 0.8 * (t_out - dev["out"])
+    return d, c, grids, dev
+
+s = Settings(); s.surplus_on = True
+d, c, grids, _ = surplus_run(s, 300, 900, 30)
+assert d.command == CHARGE and c.surplus_active and abs(d.power_w - 570) <= 20, d   # Überschuss 600 − Offset 30
+assert abs(grids[-1] + 30) <= 20, grids[-1]                                     # Netz auf den Offset geregelt
+assert max(grids) <= 0, max(grids)                                             # kein Überschwingen in den Bezug
+d, c, grids, _ = surplus_run(s, 200, 1600, 30)
+assert d.power_w == 800 and abs(grids[-1] + 600) <= 20, (d, grids[-1])       # Obergrenze 800 W, Rest wird eingespeist
+s.surplus_max_w = 1500; d, *_ = surplus_run(s, 200, 1600, 30)
+assert d.power_w == 1200, d                                                    # Gerätegrenze 1200 W
+s.surplus_max_w = 800
+# Last steigt -> Laden fährt herunter, Session endet, Nulleinspeisung entlädt
+d, c, grids, _ = surplus_run(s, lambda i: 300 if i < 30 else 1500, 900, 60)
+assert d.command == DISCHARGE and not c.surplus_active and abs(grids[-1] - 20) <= 25, (d, grids[-1])
+# Ohne Ist-Leistung kein Überschussladen
+d, c, *_ = surplus_run(s, 300, 900, 10, actual_ok=False)
+assert d.command == IDLE and not c.surplus_active, d
+# Schalter aus -> wie bisher Leerlauf bei Einspeisung
+d, c, *_ = surplus_run(Settings(), 300, 900, 10)
+assert d.command == IDLE and not c.surplus_active, d
+# Wallbox: zählt nur echte Einspeisung, Wallbox wird nicht in den Akku umgeleitet (und nicht entladen)
+d, c, *_ = surplus_run(s, 300, 900, 10, wallbox=4000)
+assert d.command == IDLE and not c.surplus_active, d
+# Kleiner Überschuss unter der Mindestleistung -> 0 W
+s2 = Settings(); s2.surplus_on = True; s2.surplus_min_w = 100
+d, *_ = surplus_run(s2, 300, 400, 5)
+assert d.command == CHARGE and d.power_w == 0, d
+# Ladeziel = Softstop: Ende bei Max. SoC, Neustart erst unter Ziel − Hysterese
+s3 = Settings(); s3.surplus_on = True; s3.max_soc_on = True; s3.max_soc = 90
+d, c, _, dev = surplus_run(s3, 300, 900, 10, soc=89)
+assert c.surplus_active, d
+d, c, _, dev = surplus_run(s3, 300, 900, 1, soc=90, c=c, dev=dev)
+assert not c.surplus_active and c.surplus_full and c.surplus_headroom_w == 0, d
+d, c, _, dev = surplus_run(s3, 300, 900, 3, soc=88, c=c, dev=dev)
+assert not c.surplus_active, d                                                 # Hysterese hält
+d, c, _, dev = surplus_run(s3, 300, 900, 3, soc=86, c=c, dev=dev)
+assert c.surplus_active and d.command == CHARGE, d
+# Netzladen hat Vorrang
+s4 = Settings(); s4.surplus_on = True; s4.grid_charge_on = True
+d, c, *_ = surplus_run(s4, 300, 900, 3, soc=40)
+assert d.reason.startswith("Netzladen") and not c.surplus_active, d
+print("Überschuss laden OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

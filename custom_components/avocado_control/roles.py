@@ -100,3 +100,21 @@ def guess_roles(options: list[str]) -> dict[str, str]:
         if key and key in ROLES and key not in out:
             out[key] = opt
     return out
+
+
+_ACTUAL_NAMES = {"leistung", "power", "ac power", "ac leistung", "active power", "wirkleistung", "output power"}
+
+
+def pick_actual_power_entity(candidates: list[tuple[str, str | None, str | None]]) -> str | None:
+    """Wählt aus den Sensoren des Solakon-Geräts die Ist-Leistung am Netzanschluss.
+
+    candidates: (entity_id, Originalname, device_class). Nur Leistungssensoren, deren Originalname genau
+    "Leistung"/"Power" (o. ä.) lautet – nicht PV-, String-, Batterie- oder Steckdosen-Leistung.
+    Mehrdeutig -> None.
+    """
+    hits = [
+        eid
+        for eid, name, dclass in candidates
+        if dclass == "power" and (name or "").strip().lower() in _ACTUAL_NAMES
+    ]
+    return hits[0] if len(hits) == 1 else None

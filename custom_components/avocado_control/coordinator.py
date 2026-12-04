@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_ACTUAL_POWER,
     CONF_GRID,
     CONF_INTERVAL,
     CONF_MAX_SOC_NUMBER,
@@ -32,7 +33,7 @@ from .const import (
     STORE_VERSION,
 )
 from .controller import CHARGE, DISCHARGE, IDLE, Controller, Decision, Settings
-from .roles import ROLE_LIST, ROLES, pick_max_soc_entity
+from .roles import ROLE_LIST, ROLES, pick_actual_power_entity, pick_max_soc_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,6 +71,10 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         # Wallbox: im Options-Flow gewählt ("" = keine); None-Wert = Sensor gerade nicht lesbar
         self.wallbox_entity: str | None = self.conf.get(CONF_WALLBOX) or None
         self.wallbox_w: float | None = None
+        # Ist-Leistung des Solakon (fürs Überschussladen): Options-Flow, sonst automatisch am Gerät gesucht
+        self.actual_entity: str | None = self.conf.get(CONF_ACTUAL_POWER) or None
+        self.actual_auto = False
+        self.actual_w: float | None = None
         self._cycle = 0
         self._orig_max_soc: float | None = None  # Gerätewert vor unserem Eingriff
         # Ladelimit am Solakon: im Options-Flow fest gewählt, sonst in async_load automatisch gesucht
@@ -134,7 +139,31 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             candidates.append((ent.entity_id, text, unit))
         return pick_max_soc_entity(candidates)
 
+    def _detect_actual_power(self) -> str | None:
+        """Ist-Leistung (Solakon: 'Leistung') am selben Gerät wie der Fernsteuer-Modus suchen."""
+        from homeassistant.helpers import entity_registry as er
+
+        reg = er.async_get(self.hass)
+        select = reg.async_get(self.conf[CONF_MODE_SELECT])
+        if select is None or select.device_id is None:
+            return None
+        return pick_actual_power_entity(
+            [
+                (ent.entity_id, ent.original_name, ent.original_device_class)
+                for ent in er.async_entries_for_device(reg, select.device_id)
+                if ent.domain == "sensor"
+            ]
+        )
+
     async def async_load(self) -> None:
+        if self.actual_entity is None:
+            try:
+                self.actual_entity = self._detect_actual_power()
+            except Exception:  # noqa: BLE001 – Erkennung ist optional
+                _LOGGER.debug("Ist-Leistung des Geräts nicht automatisch gefunden", exc_info=True)
+            self.actual_auto = self.actual_entity is not None
+            if self.actual_auto:
+                _LOGGER.info("Ist-Leistung automatisch erkannt: %s", self.actual_entity)
         if self.device_max_soc_entity is None:
             try:
                 self.device_max_soc_entity = self._detect_device_max_soc()
@@ -224,6 +253,8 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         soc = self._read(self.conf[CONF_SOC])
         wallbox = self._read_power_w(self.wallbox_entity) if self.wallbox_entity else None
         self.wallbox_w = wallbox
+        actual = self._read_power_w(self.actual_entity) if self.actual_entity else None
+        self.actual_w = actual
         if grid is not None:
             self.grid_w = grid
             excluded = self.controller.wallbox_share(self.settings, wallbox)
@@ -269,12 +300,17 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self._last_run = now_m
         dt = max(0.5, min(dt, 3.0 * self.interval))
         decision = self.controller.step(
-            s, grid, soc, dt_util.now().time().replace(microsecond=0), dt, wallbox_w=wallbox
+            s, grid, soc, dt_util.now().time().replace(microsecond=0), dt, wallbox_w=wallbox, actual_w=actual
         )
         if self.wallbox_entity and wallbox is None and s.wallbox_exclude_on:
             # Kein Failsafe: ohne Wallbox-Wert regelt der Regler wie ohne Wallbox-Ausnahme weiter
             decision = dataclasses.replace(
                 decision, reason=f"{decision.reason} (Wallbox-Sensor nicht verfügbar)"
+            )
+        if s.surplus_on and actual is None:
+            # Ohne Ist-Leistung kein Überschussladen (Stellwertrechnung braucht sie); Rest läuft normal
+            decision = dataclasses.replace(
+                decision, reason=f"{decision.reason} (Ist-Leistung fehlt – kein Überschussladen)"
             )
 
         role: str | None = None

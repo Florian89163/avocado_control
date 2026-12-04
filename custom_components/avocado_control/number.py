@@ -43,6 +43,11 @@ SPECS = (
     Spec("grid_charge_target_soc", "Netzladen: Ziel-SoC", 10, 100, 1, PERCENTAGE),
     Spec("grid_charge_power_w", "Netzladen: Ladeleistung", 50, 2200, 10, W),
     Spec("max_charge_w", "Max. Ladeleistung", 50, 2200, 10, W),
+    # Überschuss laden (AC)
+    Spec("surplus_max_w", "Überschuss: max. Ladeleistung", 50, 1200, 10, W),
+    Spec("surplus_offset_w", "Überschuss: Ziel-Netzwert", -200, 50, 5, W),
+    Spec("surplus_hysteresis_w", "Überschuss: Hysterese", 10, 200, 5, W),
+    Spec("surplus_min_w", "Überschuss: Mindestleistung", 0, 300, 10, W),
     # Winter
     Spec("winter_min_soc", "Winter: Min. SoC", 5, 80, 1, PERCENTAGE),
     Spec("winter_target_soc", "Winter: Ziel-SoC (Netzladen)", 10, 100, 1, PERCENTAGE),

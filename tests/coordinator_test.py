@@ -156,4 +156,14 @@ c.hass._s["sensor.wb"] = "unavailable"; d, calls = run(c)
 assert d.command == "discharge" and "Wallbox-Sensor nicht verfügbar" in d.reason, d
 c = make(grid=4400, soc=50, extra={"wallbox_power_entity": ""}); assert c.wallbox_entity is None
 d, calls = run(c); assert d.power_w == 800, d                        # ohne Wallbox-Sensor wie bisher
+# 17) Überschuss laden: Ist-Leistung aus dem Options-Flow, Modus "laden", ohne Ist-Leistung kein Laden
+c = make(grid=-600, soc=50, extra={"actual_power_entity": "sensor.act"}); c.hass._s["sensor.act"] = 0
+c.settings.surplus_on = True
+d, calls = run(c)
+assert d.command == "charge" and d.power_w == 570, d
+assert calls[0] == ("select", "select_option", "INV Charge (PV Priority)") and calls[-1][2] == 570, calls
+assert c.controller.surplus_active and c.actual_w == 0
+c = make(grid=-600, soc=50); assert c.actual_entity is None
+c.settings.surplus_on = True; d, calls = run(c)
+assert d.command == "idle" and "Ist-Leistung fehlt" in d.reason, d
 print("Coordinator-Tests OK")

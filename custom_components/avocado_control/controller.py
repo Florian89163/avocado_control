@@ -4,9 +4,11 @@ Alle Leistungen in Watt. Netzleistung: positiv = Bezug, negativ = Einspeisung.
 Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Priorität pro Zyklus:
   1. Netzladen (dauerhaft, bis Ziel-SoC)
   2. Winter: Netzladen im Zeitfenster (bis Winter-Ziel-SoC)
-  3. Nulleinspeisung (PI-Regler); im Winter mit höherer SoC-Reserve und gedrosselter Entladung.
+  3. Überschuss laden (AC): bei Einspeisung den Überschuss (z. B. Hoymiles an der Steckdose) in den
+     Akku laden – Stellwertrechnung auf Ist-Basis, kein PI (Verfahren der Solakon-Nulleinspeisung)
+  4. Nulleinspeisung (PI-Regler); im Winter mit höherer SoC-Reserve und gedrosselter Entladung.
      Optional wird die Wallbox-Leistung vorher aus dem Netzwert herausgerechnet (Akku lädt nicht ins Auto).
-  4. sonst Leerlauf (Gerät läuft autonom)
+  5. sonst Leerlauf (Gerät läuft autonom)
 """
 from __future__ import annotations
 
@@ -18,6 +20,8 @@ CHARGE = "charge"
 DISCHARGE = "discharge"
 
 MAX_KI_DT = 0.8  # Schutz: ki*dt darf nie größer werden (Stabilität bei langen Intervallen)
+DEVICE_MAX_CHARGE_W = 1200.0  # AC-Ladegrenze des Solakon ONE
+RAMP_TOLERANCE_W = 15.0  # Ist-Ladeleistung so weit unter dem Sollwert = Gerät fährt noch hoch
 
 
 @dataclass
@@ -34,6 +38,7 @@ class Settings:
     rate_limit_on: bool = True  # Änderungsbegrenzung pro Zyklus
     idle_release_on: bool = True  # Fernsteuerung bei Leerlauf freigeben
     wallbox_exclude_on: bool = True  # Wallbox-Leistung aus dem Netzwert herausrechnen (Akku lädt nicht ins Auto)
+    surplus_on: bool = False  # Überschuss (Einspeisung) per AC-Laden in den Akku
     # --- Solakon-Modi je Funktion + manueller Modus ------------------------
     discharge_role: str = "inv_discharge_pv"  # Modus für die Nulleinspeisung
     charge_role: str = "inv_charge_pv"  # Modus für das Netzladen
@@ -57,6 +62,11 @@ class Settings:
     max_charge_w: float = 1200.0
     grid_charge_power_w: float = 1000.0
     grid_charge_target_soc: float = 80.0
+    # --- Überschuss laden (AC) ----------------------------------------------
+    surplus_max_w: float = 800.0  # Obergrenze der AC-Ladeleistung (Gerät: 1200 W)
+    surplus_offset_w: float = -30.0  # Ziel-Netzwert beim Laden (negativ = etwas Einspeisung bleibt)
+    surplus_hysteresis_w: float = 50.0  # Start unter min(Offset, 0) − Hyst., Ende ab Offset + Hyst.
+    surplus_min_w: float = 50.0  # kleinere Ladesollwerte hält das Gerät nicht ruhig -> 0
     # --- Winter ------------------------------------------------------------
     winter_min_soc: float = 30.0
     winter_target_soc: float = 60.0
@@ -117,6 +127,9 @@ class Controller:
         self.grid_done = False
         self.max_blocked = False  # Max-SoC erreicht (Laden gesperrt)
         self.wallbox_excluded_w = 0.0  # zuletzt aus dem Netzwert herausgerechnete Wallbox-Leistung
+        self.surplus_active = False  # Überschuss-Lade-Session läuft
+        self.surplus_full = False  # Ladeziel erreicht, Neustart erst unter Ziel − Hysterese
+        self.surplus_headroom_w = 0.0  # so viel AC-Ladeleistung könnte der Akku noch zusätzlich aufnehmen
 
     def update_max_soc(self, s: Settings, soc: float) -> bool:
         """Max-SoC-Sperre mit Hysterese aktualisieren; True = Laden gesperrt."""
@@ -158,14 +171,19 @@ class Controller:
         now: time,
         dt: float = 5.0,
         wallbox_w: float | None = None,
+        actual_w: float | None = None,
     ) -> Decision:
+        """actual_w: Ist-Leistung des Solakon am Netzanschluss (+ Abgabe, − AC-Laden), für Überschuss laden."""
         self.update_max_soc(s, soc)
+        grid_raw = grid_w  # Überschuss laden zählt nur echte Einspeisung (ohne Wallbox-Abzug)
         # Wallbox ausnehmen: der Akku regelt nur auf den Bezug ohne Wallbox (abzüglich erlaubtem Akku-Anteil)
         self.wallbox_excluded_w = self.wallbox_share(s, wallbox_w)
         grid_w -= self.wallbox_excluded_w
+        self.surplus_headroom_w = 0.0
         if s.grid_charge_on:
             d = self._grid_charge(s, soc, s.grid_charge_target_soc)
             if d:
+                self.surplus_active = False
                 return d
 
         if (
@@ -175,7 +193,12 @@ class Controller:
         ):
             d = self._grid_charge(s, soc, s.winter_target_soc)
             if d:
+                self.surplus_active = False
                 return d
+
+        d = self._surplus(s, grid_raw, soc, actual_w)
+        if d:
+            return d
 
         if not s.zero_export_on:
             # War zuvor Laden aktiv, sauber in den Leerlauf
@@ -206,6 +229,71 @@ class Controller:
         self.soc_blocked = False
         power = min(s.grid_charge_power_w, s.max_charge_w)
         return self._set(CHARGE, round(power), f"Netzladen bis {target:.0f} %")
+
+    # ------------------------------------------------------- Überschuss laden (AC)
+    def _surplus(
+        self, s: Settings, grid_w: float, soc: float, actual_w: float | None
+    ) -> Decision | None:
+        """Einspeisung per AC-Laden in den Akku holen (Modus "Wechselrichter laden").
+
+        Stellwert = AC-Ladeleistung am Netzanschluss. Kein PI: aus der Ist-Ladeleistung folgt der nötige
+        Wert in einem Schritt (Ist + Offset − Netz). Solange das Gerät noch hochfährt (~34 W/s), wird
+        nur gesenkt – der Netzsensor zeigt dann noch einen alten Stand, Erhöhen würde überschwingen.
+        """
+        target = s.max_soc if s.max_soc_on else 100.0
+        if self.surplus_full and soc < target - s.soc_hysteresis:
+            self.surplus_full = False
+        limit = max(0.0, min(s.surplus_max_w, s.max_charge_w, DEVICE_MAX_CHARGE_W))
+        charging = max(0.0, -actual_w) if actual_w is not None else 0.0
+        can_charge = (
+            s.surplus_on and actual_w is not None and not self.max_blocked and not self.surplus_full
+            and soc < target
+        )
+        if can_charge:
+            self.surplus_headroom_w = round(max(0.0, limit - charging), 1)
+
+        if self.surplus_active:
+            end = None
+            if not s.surplus_on:
+                end = "aus"
+            elif actual_w is None:
+                end = "Ist-Leistung fehlt"
+            elif self.max_blocked or soc >= target:
+                self.surplus_full = True
+                end = f"Ladeziel {target:.0f} % erreicht"
+            elif grid_w >= s.surplus_offset_w + s.surplus_hysteresis_w and charging < s.surplus_min_w:
+                end = "kein Überschuss mehr"
+            if end:
+                # Sauber an die Nulleinspeisung übergeben (Ladeanteil ist praktisch 0)
+                self.surplus_active = False
+                self._cmd, self._setpoint = IDLE, 0.0
+                self._idle_count = 0
+                self.surplus_headroom_w = 0.0 if self.surplus_full else self.surplus_headroom_w
+                return None
+            setpoint = self._setpoint
+            if abs(s.surplus_offset_w - grid_w) > (s.deadband_w if s.deadband_on else 0.0) or setpoint > limit:
+                setpoint = charging + s.surplus_offset_w - grid_w
+                if charging < self._setpoint - RAMP_TOLERANCE_W:
+                    setpoint = min(setpoint, self._setpoint)  # Gerät fährt noch hoch: nur senken
+            setpoint = _clamp(setpoint, 0.0, limit)
+            if setpoint < min(s.surplus_min_w, limit):
+                setpoint = 0.0
+            return self._set(CHARGE, round(setpoint), "Überschuss laden (AC)")
+
+        if not can_charge:
+            return None
+        # Start nur bei echtem Überschuss: auch ohne die eigene Abgabe würde eingespeist
+        own_output = max(actual_w, self._setpoint if self._cmd == DISCHARGE else 0.0, 0.0)
+        surplus_grid = grid_w + own_output
+        if surplus_grid >= min(s.surplus_offset_w, 0.0) - s.surplus_hysteresis_w:
+            return None
+        self.surplus_active = True
+        self._idle_count = 0
+        self._prev_error = 0.0
+        setpoint = _clamp(s.surplus_offset_w - surplus_grid, 0.0, limit)
+        if setpoint < min(s.surplus_min_w, limit):
+            setpoint = 0.0
+        return self._set(CHARGE, round(setpoint), "Überschuss laden gestartet")
 
     # ------------------------------------------------------------- Nulleinspeisung
     def _zero_export(

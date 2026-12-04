@@ -18,6 +18,7 @@ CONF_MODE_SELECT = "remote_mode_entity"
 CONF_POWER_NUMBER = "remote_power_entity"
 CONF_TIMEOUT_NUMBER = "remote_timeout_entity"
 CONF_WALLBOX = "wallbox_power_entity"  # optional: Wallbox-Leistung in W (wird beim Entladen ausgenommen)
+CONF_ACTUAL_POWER = "actual_power_entity"  # optional: Ist-Leistung des Solakon (+ Abgabe, − AC-Laden)
 CONF_MAX_SOC_NUMBER = "device_max_soc_entity"  # optional: Max-SoC-Limit des Solakon
 CONF_OPT_PREFIX = "option_"  # + Rollenschlüssel, z. B. option_inv_discharge_pv
 

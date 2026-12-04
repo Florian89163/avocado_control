@@ -10,6 +10,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_ACTUAL_POWER,
     CONF_GRID,
     CONF_INTERVAL,
     CONF_MAX_SOC_NUMBER,
@@ -100,12 +101,13 @@ class AvocadoConfigFlow(ConfigFlow, domain=DOMAIN):
 class AvocadoOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            entity_keys = (CONF_MAX_SOC_NUMBER, CONF_WALLBOX)
+            entity_keys = (CONF_MAX_SOC_NUMBER, CONF_WALLBOX, CONF_ACTUAL_POWER)
             data = {k: int(v) for k, v in user_input.items() if k not in entity_keys}
             # Immer speichern: leer ("") = automatisch erkennen. Überschreibt auch einen Wert aus
             # älteren Versionen, in denen das Feld noch in der Einrichtung stand.
             data[CONF_MAX_SOC_NUMBER] = user_input.get(CONF_MAX_SOC_NUMBER) or ""
             data[CONF_WALLBOX] = user_input.get(CONF_WALLBOX) or ""  # leer = keine Wallbox
+            data[CONF_ACTUAL_POWER] = user_input.get(CONF_ACTUAL_POWER) or ""  # leer = automatisch
             return self.async_create_entry(data=data)
         opts = self.config_entry.options
         schema = vol.Schema(
@@ -140,6 +142,10 @@ class AvocadoOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_WALLBOX,
                     description={"suggested_value": self._current(CONF_WALLBOX)},
+                ): _entity("sensor", "power"),
+                vol.Optional(
+                    CONF_ACTUAL_POWER,
+                    description={"suggested_value": self._current(CONF_ACTUAL_POWER)},
                 ): _entity("sensor", "power"),
             }
         )

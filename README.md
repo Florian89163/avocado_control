@@ -7,7 +7,7 @@ zum Gerät; dieser Regler schreibt nur in deren Fernsteuer-Entitäten.
 ## Funktionen
 Jede Funktion hat einen eigenen Schalter (alle Entitäten legt die Integration selbst an, es sind keine
 manuellen Helfer wie input_boolean oder input_number nötig). Priorität pro Zyklus:
-Netzladen → Winter-Netzladen im Zeitfenster → Nulleinspeisung → Leerlauf.
+Netzladen → Winter-Netzladen im Zeitfenster → Überschuss laden (AC) → Nulleinspeisung → Leerlauf.
 
 | Schalter | Wirkung |
 |---|---|
@@ -20,6 +20,7 @@ Netzladen → Winter-Netzladen im Zeitfenster → Nulleinspeisung → Leerlauf.
 | Lade-Softstop (Max. SoC) | weicher Stopp der Integration: beendet jedes Laden, das der Regler selbst befiehlt (Netz, Winter, manuell), bei „Max. SoC“, Wiederfreigabe nach Hysterese. Das autonome PV-Laden des Geräts bleibt unberührt |
 | Softstop zusätzlich als Geräte-Ladelimit | optional (Standard: aus): setzt den Softstop-Wert zusätzlich als Ladelimit am Solakon („Maximaler Ladestand“) und deckelt so auch das PV-Laden; alter Wert wird beim Ausschalten wiederhergestellt. Die Entität wird am Solakon-Gerät automatisch gefunden (Überschreibung unter Integration → Konfigurieren) |
 | Wallbox nicht aus dem Akku laden | zieht die Wallbox-Leistung (optionaler Sensor, z. B. Webasto Next „Wirkleistung Gesamt“) vom Netzbezug ab, bevor die Entladung berechnet wird: der Akku versorgt nur das Haus, das Auto lädt aus Netz/PV. „Wallbox: erlaubter Akku-Anteil“ gibt dem Auto trotzdem bis zu so viel W aus dem Akku. Fällt der Wallbox-Sensor aus, regelt der Regler ohne Ausnahme weiter (Hinweis im Status) |
+| Überschuss laden (AC) | wird eingespeist (z. B. ein Hoymiles an der Solakon-Steckdose), lädt der Solakon im Modus „Wechselrichter laden“ den Überschuss per AC in den Akku: bis „Überschuss: max. Ladeleistung“ (Gerät 1200 W) und bis zum Lade-Softstop (sonst 100 %). Stellwert ohne PI aus der Ist-Leistung des Solakon (Ist + Ziel-Netzwert − Netz); solange das Gerät hochfährt (~34 W/s) wird nur gesenkt; unter der Mindestleistung (50 W) wird 0 geschrieben. Nur echte Einspeisung zählt (Wallbox wird nicht umgeleitet). Die Ist-Leistung („Leistung“ der Solakon-Integration) wird am Gerät automatisch gefunden. Verfahren nach der Integration „Solakon ONE Nulleinspeisung“ (AC-Laden) |
 | SoC-Reserve beachten | Entladung stoppt am Min-SoC (gilt auch für die Winter-Reserve) |
 | Totband verwenden | kleine Abweichungen werden nicht nachgeregelt |
 | Änderungsbegrenzung pro Zyklus | begrenzt Sprünge der Sollleistung |
@@ -41,8 +42,9 @@ Wechselrichter entladen/laden (AC zuerst). Danach wählst du je Funktion den Mod
 Teilen sich Lade- und Entlade-Modus dieselbe Option (ein einziger Leistungs-Modus), steckt die Richtung
 automatisch im Vorzeichen (negativ = laden).
 
-Hilfsentitäten (nur lesen): Status, Sollleistung, Regelabweichung, Befehl sowie die Binärsensoren
-Fernsteuerung aktiv, Netzladen läuft, SoC-Reserve greift, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv.
+Hilfsentitäten (nur lesen): Status, Sollleistung, Regelabweichung, Befehl, Wallbox ausgenommen, Überschuss: freie Ladeleistung
+(für eine Hoymiles-Drosselung: erst drosseln, wenn 0 W) sowie die Binärsensoren
+Fernsteuerung aktiv, Netzladen läuft, Überschuss laden läuft, SoC-Reserve greift, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv.
 Failsafe: Sensor ausgefallen, Regler aus oder Integration entladen → Fernsteuerung wird freigegeben;
 zusätzlich läuft der Fernsteuer-Timeout des Geräts.
 
@@ -53,6 +55,7 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
 ## Inbetriebnahme (wichtig)
 1. Netz-Sensor wählen: Leistung in W, **positiv = Bezug**. (Umgekehrtes Vorzeichen → per Template-Sensor drehen.)
    Optional den Leistungssensor der Wallbox angeben (auch später unter Integration → Konfigurieren).
+   Für „Überschuss laden“ muss der Netzsensor auch Einspeisung zeigen (negativ), nicht nur Bezug.
 2. Modus-Zuordnung: Optionen des Fernsteuer-Modus zuordnen (Aus / Entladen / Laden). Falls dein Gerät nur einen
    Leistungs-Modus mit vorzeichenbehafteter Leistung kennt: "Leistung mit Vorzeichen" aktivieren.
 3. **Simulation an lassen**, Schalter "Nulleinspeisung" + "Regler aktiv" einschalten, Sensor *Sollleistung Batterie*
@@ -65,7 +68,8 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
   wenn sie zutreffen (Regler aus, Simulation, Messwerte fehlen, Batterie kalt, Wallbox zieht aus dem Akku, Reserve,
   Softstop), Energiefluss, Soll/Ist und die aktiven Akku-Grenzen.
 - **Einstellungen** – je Funktion ein Block: Schalter oben, darunter alle Werte, immer sichtbar und direkt mit +/−
-  oder Schieber einstellbar (Nulleinspeisung, Akku-Grenzen mit Reserve und Lade-Softstop, Wallbox, Netzladen, Winter, Manuell).
+  oder Schieber einstellbar (Nulleinspeisung, Akku-Grenzen mit Reserve und Lade-Softstop, Wallbox, Überschuss laden,
+  Netzladen, Winter, Manuell).
 - **Verlauf** – Netz, Soll, Akku, Wechselrichter und SoC der letzten 6 h; Tagesverlauf PV/Akku/Wallbox; Zustände.
 - **Experte** – PI-Tuning mit Regelabweichungs-Diagramm, Solakon-Modi, Leerlauf-Freigabe, Solakon-Rohwerte
   (nur Anzeige) und alle Regler-Zustände.

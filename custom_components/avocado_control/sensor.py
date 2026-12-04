@@ -24,6 +24,7 @@ async def async_setup_entry(
             CommandSensor(c),
             ActiveModeSensor(c),
             WallboxExcludedSensor(c),
+            SurplusHeadroomSensor(c),
         ]
     )
 
@@ -150,3 +151,32 @@ class WallboxExcludedSensor(AvocadoEntity, SensorEntity):
     def extra_state_attributes(self) -> dict:
         c = self.coordinator
         return {"wallbox_entitaet": c.wallbox_entity, "wallbox_leistung_w": c.wallbox_w}
+
+
+class SurplusHeadroomSensor(AvocadoEntity, SensorEntity):
+    """Wie viel Überschuss der Akku gerade noch zusätzlich aufnehmen könnte (0 = voll/aus).
+
+    Gedacht für andere Regler (z. B. Hoymiles-Drosselung in Node-RED): erst drosseln, wenn hier 0 steht.
+    """
+
+    _domain = "sensor"
+    _attr_name = "Überschuss: freie Ladeleistung"
+    _attr_icon = "mdi:battery-plus-outline"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "surplus_headroom")
+
+    @property
+    def native_value(self) -> float:
+        c = self.coordinator
+        if not c.enabled or c.dry_run or c.settings.manual_on:
+            return 0.0
+        return c.controller.surplus_headroom_w
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        c = self.coordinator
+        return {"ist_leistung_w": c.actual_w, "laedt": c.controller.surplus_active}

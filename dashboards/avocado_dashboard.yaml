@@ -16,6 +16,7 @@
 #   sensor.HAUSVERBRAUCH                 Hausverbrauch in W
 #   sensor.PV_LEISTUNG                   PV-Leistung in W (gesamt)
 #   sensor.WALLBOX_LEISTUNG              Wallbox-Leistung in W (derselbe Sensor wie in der Integration unter „Wallbox-Leistung“)
+#   sensor.HOYMILES_LEISTUNG             zweiter Wechselrichter (z. B. Hoymiles an der Solakon-Steckdose), nur Anzeige
 #   sensor.BATTERIE_SOC                  Solakon: Batterie-Ladestand
 #   sensor.BATTERIE_LEISTUNG             Solakon: Batterieleistung (+ entladen / − laden)
 #   sensor.BATTERIE_STROM                Solakon: Batteriestrom
@@ -54,6 +55,11 @@ views:
         entity: sensor.HAUSVERBRAUCH
         name: Haus
         show_name: true
+      - type: entity
+        entity: sensor.HOYMILES_LEISTUNG
+        name: Hoymiles
+        show_name: true
+        color: amber
       - type: entity
         entity: sensor.WALLBOX_LEISTUNG
         name: Wallbox
@@ -171,6 +177,13 @@ views:
               - condition: numeric_state
                 entity: sensor.avocado_wallbox_excluded
                 above: 50
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="success">Überschuss wird geladen ({{ states('sensor.avocado_setpoint') | int(0) }} W) – Einspeisung geht in den Akku.</ha-alert>
+            visibility:
+              - condition: state
+                entity: binary_sensor.avocado_surplus_active
+                state: "on"
           - type: markdown
             text_only: true
             content: <ha-alert alert-type="info">SoC-Reserve erreicht – keine Entladung.</ha-alert>
@@ -415,6 +428,74 @@ views:
             content: >
               An: Der Regler zieht die Wallbox vom Netzbezug ab, der Akku deckt nur das Haus. Mit dem Schieber
               darfst du dem Auto trotzdem bis zu so viel Watt aus dem Akku geben. Aus: Der Akku hilft beim Laden voll mit.
+
+      # ---- Überschuss laden (AC)
+      - type: grid
+        cards:
+          - type: heading
+            heading: Überschuss laden
+            icon: mdi:solar-power-variant
+          - type: tile
+            entity: switch.avocado_surplus_on
+            name: Überschuss in den Akku
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: binary_sensor.avocado_surplus_active
+            name: Lädt gerade
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.avocado_surplus_headroom
+            name: Kann noch aufnehmen
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_surplus_max_w
+            name: Max. Ladeleistung (AC)
+            icon: mdi:battery-arrow-up
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_surplus_offset_w
+            name: Ziel-Netzwert
+            icon: mdi:target
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_surplus_hysteresis_w
+            name: Hysterese
+            icon: mdi:arrow-expand-vertical
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_surplus_min_w
+            name: Mindestleistung
+            icon: mdi:flash-outline
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: markdown
+            text_only: true
+            content: >
+              Wird eingespeist (z. B. vom Hoymiles an der Steckdose), lädt der Solakon den Überschuss per AC in
+              den Akku – bis zur Max. Ladeleistung (Gerät: 1200 W) und bis zum Lade-Softstop (sonst 100 %). Der
+              Ziel-Netzwert ist leicht negativ, damit nicht aus dem Netz geladen wird. „Kann noch aufnehmen“ ist
+              für die Hoymiles-Drosselung gedacht: erst drosseln, wenn hier 0 W steht.
 
       # ---- Netzladen
       - type: grid
@@ -856,6 +937,8 @@ views:
                 name: Fernsteuerung aktiv
               - entity: binary_sensor.avocado_charging
                 name: Netzladen läuft
+              - entity: binary_sensor.avocado_surplus_active
+                name: Überschuss laden läuft
               - entity: binary_sensor.avocado_soc_reserve_active
                 name: SoC-Reserve greift
               - entity: binary_sensor.avocado_max_soc_active

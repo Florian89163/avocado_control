@@ -34,4 +34,17 @@ assert r.pick_max_soc_entity([("number.x_max_soc", "number.x_max_soc Max SoC", "
 two = [("number.a", "number.a Max SoC", "%"), ("number.b", "number.b Max Ladestand", "%")]
 assert r.pick_max_soc_entity(two) is None
 assert r.pick_max_soc_entity([c for c in cands if "maximaler_ladestand" not in c[0]]) is None
+# Ist-Leistung des Solakon automatisch finden (echte Sensoren des Geräts)
+SENS = [(f"sensor.solakon_one_string_{i}_leistung", f"String {i} Leistung", "power") for i in range(1, 5)] + [
+    ("sensor.solakon_one_pv_leistung", "PV Leistung", "power"),
+    ("sensor.solakon_one_leistung", "Leistung", "power"),
+    ("sensor.solakon_one_batterie_leistung_2", "Batterie Leistung", "power"),
+    ("sensor.solakon_one_steckdose_leistung", "Steckdose Leistung", "power"),
+    ("sensor.solakon_solakon_one_verfugbare_exportleistung", "Verfügbare Exportleistung", "power"),
+    ("sensor.solakon_one_batterie_ladestand", "Batterie Ladestand", "battery"),
+]
+assert r.pick_actual_power_entity(SENS) == "sensor.solakon_one_leistung"
+assert r.pick_actual_power_entity([("sensor.x", "Power", "power")]) == "sensor.x"
+assert r.pick_actual_power_entity([c for c in SENS if c[1] != "Leistung"]) is None
+assert r.pick_actual_power_entity(SENS + [("sensor.y", "Leistung", "power")]) is None   # mehrdeutig
 print("Rollen-Zuordnung OK")

@@ -20,8 +20,10 @@ async def async_setup_entry(
             Flag(c, "remote_active", "Fernsteuerung aktiv", "mdi:remote", lambda c: c.remote_active),
             Flag(
                 c, "charging", "Netzladen läuft", "mdi:battery-charging",
-                lambda c: c.data is not None and c.data.command == CHARGE,
+                lambda c: c.data is not None and c.data.command == CHARGE and not c.controller.surplus_active,
             ),
+            Flag(c, "surplus_active", "Überschuss laden läuft", "mdi:solar-power-variant",
+                 lambda c: c.data is not None and c.controller.surplus_active),
             Flag(c, "soc_reserve_active", "SoC-Reserve greift", "mdi:battery-lock",
                  lambda c: c.controller.soc_blocked),
             Flag(c, "max_soc_active", "Softstop erreicht (Laden gesperrt)", "mdi:battery-high",
