@@ -27,7 +27,7 @@ class Spec:
 SPECS = (
     Spec("manual_power_w", "Manuelle Leistung", 0, 2200, 10, W),
     # Nulleinspeisung
-    Spec("target_grid_w", "Ziel-Netzbezug", 0, 200, 5, W),
+    Spec("target_grid_w", "Ziel-Netzwert (negativ = Einspeisung)", -200, 200, 5, W),
     Spec("deadband_w", "Totband", 0, 100, 1, W),
     Spec("kp", "Regler Kp (P-Anteil)", 0.0, 1.5, 0.05, None),
     Spec("ki", "Regler Ki (I-Anteil, 1/s)", 0.01, 0.5, 0.01, None),

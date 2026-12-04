@@ -237,6 +237,12 @@ c.pv_cycle = True; c.reset()
 assert c.pv_cycle is True
 print("PV-Reserve OK")
 
+# 7e) Negativer Ziel-Netzwert: der Akku speist etwas ein (Haus 300 W, Ziel −50 W -> ~350 W Abgabe)
+s = Settings(); s.target_grid_w = -50
+d, c = pv_run(s, 300, 400, 60, soc=50)
+assert d.command == DISCHARGE and abs(d.power_w - 350) <= 20, d
+print("Negativer Ziel-Netzwert OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

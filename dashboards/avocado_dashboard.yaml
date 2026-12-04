@@ -358,7 +358,7 @@ views:
               columns: 12
           - type: tile
             entity: number.avocado_target_grid_w
-            name: Ziel-Netzbezug
+            name: Ziel-Netzwert
             icon: mdi:target
             features:
               - type: numeric-input
@@ -374,6 +374,11 @@ views:
                 style: buttons
             grid_options:
               columns: 6
+          - type: markdown
+            text_only: true
+            content: >
+              Ziel-Netzwert positiv = kleiner Netzbezug als Puffer, negativ = der Akku speist etwas ins Netz
+              ein (z. B. −30 W). Entladen startet erst ab „Start ab Netzbezug“.
 
       # ---- Akku-Grenzen: Reserve unten, Softstop oben
       - type: grid

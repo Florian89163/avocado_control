@@ -235,7 +235,7 @@ pr(scen,st,'lapse','SoC-Zeitraffer',1,120,1,'x');
 var z=$('p-zero');
 pr(z,S,'kp','Kp (Sofortreaktion)',0,1.5,0.05,'');
 pr(z,S,'ki','Ki (1/s)',0.01,0.5,0.01,'');
-pr(z,S,'target_grid_w','Ziel-Netzbezug',0,200,5,'W');
+pr(z,S,'target_grid_w','Ziel-Netzwert (− = Einspeisung)',-200,200,5,'W');
 pr(z,S,'deadband_w','Totband',0,100,1,'W');
 pr(z,S,'max_step_w','Max. Änderung/Zyklus',50,1200,10,'W');
 pr(z,S,'max_discharge_w','Max. Entladeleistung',0,1200,10,'W');

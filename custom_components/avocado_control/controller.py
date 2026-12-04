@@ -49,7 +49,7 @@ class Settings:
     manual_role: str = "inv_discharge_pv"
     manual_power_w: float = 0.0
     # --- Nulleinspeisung ---------------------------------------------------
-    target_grid_w: float = 20.0  # gewünschter Netzbezug (kleiner Puffer gegen Einspeisung)
+    target_grid_w: float = 20.0  # Ziel am Netz: + kleiner Bezug als Puffer, − etwas Einspeisung (Batterie speist ein)
     deadband_w: float = 15.0
     kp: float = 0.3  # P-Anteil: sofortige Reaktion auf Laständerungen
     ki: float = 0.08  # I-Anteil in 1/s (pro Zyklus: ki * Intervall)

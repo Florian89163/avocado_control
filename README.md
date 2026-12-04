@@ -13,7 +13,7 @@ Netzladen → Winter-Netzladen im Zeitfenster → Überschuss laden (AC) → Nul
 |---|---|
 | Regler aktiv | Hauptschalter; aus = Fernsteuerung wird freigegeben |
 | Simulation | berechnet alles, schreibt aber nichts ins Gerät (Standard: an) |
-| Nulleinspeisung | PI-Regler (Kp/Ki, stoßfrei, Anti-Windup) auf den Netzbezug |
+| Nulleinspeisung | PI-Regler (Kp/Ki, stoßfrei, Anti-Windup) auf den „Ziel-Netzwert“: positiv = kleiner Netzbezug als Puffer (Standard 20 W), negativ = der Akku speist etwas ins Netz ein (bis −200 W). Gestartet wird erst ab der Start-Schwelle Netzbezug |
 | Netzladen | lädt mit fester Leistung bis zum Ziel-SoC, danach zurück in die Nulleinspeisung |
 | Winter-Modus | höhere SoC-Reserve und gedrosselte Entladung |
 | Winter: Netzladen im Zeitfenster | im Winter-Modus nachts bis zum Winter-Ziel-SoC laden |
