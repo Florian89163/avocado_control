@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Avocado 22 Pro controller",
+        "description": "Pick the Solakon ONE integration entities and your grid power sensor (positive = import).",
+        "data": {
+          "grid_power_entity": "Grid power (W, + = import)",
+          "soc_entity": "Battery SoC",
+          "remote_mode_entity": "Remote control mode (select)",
+          "remote_power_entity": "Remote power (number)",
+          "remote_timeout_entity": "Remote timeout (number, optional)",
+          "device_max_soc_entity": "Solakon max SoC limit (number, optional)"
+        }
+      },
+      "modes": {
+        "title": "Map Solakon modes",
+        "description": "Map each of the nine remote-control modes to the matching option of your Solakon integration (suggestions are prefilled). 'Off' and at least one discharge mode are required. Unmapped modes are not selectable later.",
+        "data": {
+          "option_disabled": "off / remote control disabled",
+          "option_inv_discharge_pv": "inverter discharge (PV priority)",
+          "option_inv_charge_pv": "inverter charge (PV priority)",
+          "option_bat_discharge": "battery discharge",
+          "option_bat_charge": "battery charge",
+          "option_grid_discharge": "grid discharge (meter required)",
+          "option_grid_charge": "grid charge (meter required)",
+          "option_inv_discharge_ac": "inverter discharge (AC first)",
+          "option_inv_charge_ac": "inverter charge (AC first)"
+        }
+      }
+    },
+    "error": {
+      "discharge_required": "Map at least one discharge mode (e.g. inverter discharge)."
+    },
+    "abort": {
+      "already_configured": "Controller is already set up.",
+      "no_options": "The selected select entity has no options (unavailable?)."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Controller settings",
+        "data": {
+          "interval": "Control interval (s)",
+          "timeout": "Remote timeout (s)",
+          "device_max_soc_entity": "Solakon max SoC limit (number, optional)"
+        }
+      }
+    }
+  }
+}

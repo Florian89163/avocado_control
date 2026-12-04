@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avocado Regler – Simulation</title>
+<style>
+:root{--bg:#faf9f5;--card:#fff;--text:#1f1e1d;--text2:#5f5e5a;--muted:#898781;--border:rgba(31,30,29,.15);--neutral:#f0efe8;--accent-bg:#e6f1fb;--accent:#0c447c;--ok-bg:#eaf3de;--ok:#27500a;--warn-bg:#faeeda;--warn:#633806;--grid:#e1e0d9}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1a18;--card:#242422;--text:#f0efec;--text2:#c3c2b7;--muted:#898781;--border:rgba(255,255,255,.15);--neutral:#2c2c2a;--accent-bg:#0c447c;--accent:#b5d4f4;--ok-bg:#27500a;--ok:#c0dd97;--warn-bg:#633806;--warn:#fac775;--grid:#2c2c2a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:20px;font-weight:500;margin:0 0 4px}
+p.sub{margin:0 0 16px;color:var(--text2);font-size:14px}
+.card{background:var(--card);border:.5px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.h{font-size:13px;font-weight:500;color:var(--text2);margin:14px 0 6px}
+.h:first-child{margin-top:0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:14px;color:var(--text);background:transparent;border:.5px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{background:var(--neutral)}
+button.on{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+button.warn.on{background:var(--warn-bg);color:var(--warn);border-color:var(--warn)}
+select{font:inherit;font-size:14px;color:var(--text);background:var(--card);border:.5px solid var(--border);border-radius:8px;padding:6px 8px;width:100%}
+input[type=range]{width:100%;accent-color:#2a78d6}
+.sel{display:grid;grid-template-columns:1fr 1.4fr;gap:8px 12px;align-items:center;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.mc{background:var(--neutral);border-radius:8px;padding:10px 12px}
+.mc .l{font-size:12px;color:var(--text2)}
+.mc .v{font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
+.pg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:2px 28px}
+.pr{display:grid;grid-template-columns:1fr 110px 64px;align-items:center;gap:8px;font-size:13px;padding:2px 0}
+.pr .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.bd{font-size:12px;padding:3px 10px;border-radius:8px;background:var(--neutral);color:var(--muted)}
+.bd.on{background:var(--accent-bg);color:var(--accent)}
+.leg{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--text2);margin:0 0 6px}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+canvas{width:100%;display:block}
+.note{font-size:12px;color:var(--muted);margin-top:6px}
+#err{display:none;background:#fcebeb;color:#791f1f;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Avocado Regler – Simulation</h1>
+<p class="sub">Dieselbe Regelungslogik wie in der Home-Assistant-Integration, mit simuliertem Haus und Batterie.</p>
+<div id="err"></div>
+
+<div class="card">
+  <div class="h">Betrieb</div>
+  <div class="seg">
+    <button id="b-en">Regler aktiv</button>
+    <button class="warn" id="b-dry">Simulation (nicht schreiben)</button>
+  </div>
+  <div class="h">Funktionen</div>
+  <div class="seg" id="funcs"></div>
+  <div class="h">Solakon-Modi</div>
+  <div class="sel">
+    <label>Modus bei Nulleinspeisung</label><select id="s-dis"></select>
+    <label>Modus bei Netzladen</label><select id="s-chg"></select>
+    <label>Manueller Modus</label><select id="s-man"></select>
+    <label>Manuelle Leistung</label><div class="pr" style="grid-template-columns:1fr 64px" id="man-pw"></div>
+  </div>
+  <div style="font-size:14px;margin-top:12px;color:var(--text2)">Status: <b id="status" style="color:var(--text);font-weight:500"></b></div>
+  <div style="font-size:14px;color:var(--text2)">Aktiver Solakon-Modus: <b id="amode" style="color:var(--text);font-weight:500"></b></div>
+  <div class="badges" id="badges"></div>
+</div>
+
+<div class="grid">
+  <div class="mc"><div class="l">Hauslast</div><div class="v" id="m-load">–</div></div>
+  <div class="mc"><div class="l">Netz (+ Bezug)</div><div class="v" id="m-grid">–</div></div>
+  <div class="mc"><div class="l">Batterie (+ laden)</div><div class="v" id="m-bat">–</div></div>
+  <div class="mc"><div class="l">SoC</div><div class="v" id="m-soc">–</div></div>
+  <div class="mc"><div class="l">Sollleistung</div><div class="v" id="m-sp">–</div></div>
+  <div class="mc"><div class="l">Einschwingen</div><div class="v" id="m-settle">–</div></div>
+</div>
+
+<div class="card">
+  <div class="leg"><span><i style="background:#898781"></i>Hauslast (gestrichelt)</span><span><i style="background:#2a78d6"></i>Netz</span><span><i style="background:#eb6834"></i>Batterie</span></div>
+  <canvas id="c-pow" height="230"></canvas>
+  <div class="leg" style="margin-top:10px"><span><i style="background:#1baf7a"></i>SoC</span></div>
+  <canvas id="c-soc" height="90"></canvas>
+  <div class="note">Alle Modi rechnen mit derselben Physik (Leistung am Wechselrichter/Akku). Unterschiede zwischen PV-Priorität und AC zuerst sowie die Netz-Modi am Zähler sind nicht abgebildet.</div>
+</div>
+
+<div class="card">
+  <div class="h">Szenario</div>
+  <div class="pg" id="scen"></div>
+  <div class="seg" style="margin-top:10px">
+    <button id="b-kettle">Wasserkocher +2000 W</button>
+    <button id="b-wb">Wallbox +4000 W</button>
+    <button id="b-pause">Pause</button>
+    <button id="b-reset">Zurücksetzen</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="h">Nulleinspeisung und PI-Regler</div><div class="pg" id="p-zero"></div>
+  <div class="h">Netzladen</div><div class="pg" id="p-grid"></div>
+  <div class="h">Winter-Modus</div><div class="pg" id="p-winter"></div>
+</div>
+</main>
+
+<script>
+window.addEventListener('error',function(e){var b=document.getElementById('err');b.style.display='block';b.textContent='Fehler: '+e.message;});
+var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,manual_on:false,
+ discharge_role:'inv_discharge_pv',charge_role:'inv_charge_pv',manual_role:'bat_charge',manual_power_w:600,
+ target_grid_w:20,deadband_w:15,kp:0.3,ki:0.08,max_step_w:400,max_discharge_w:800,start_import_w:30,idle_cycles:6,min_soc:10,soc_hysteresis:3,max_charge_w:1200,grid_charge_power_w:1000,grid_charge_target_soc:80,winter_min_soc:30,winter_target_soc:60,winter_max_discharge_w:600,winter_window_start:1,winter_window_end:5};
+var ROLES={
+ disabled:{label:'Aus (Gerät autonom)',dir:null,pi:false},
+ inv_discharge_pv:{label:'Wechselrichter entladen (PV-Priorität)',dir:'discharge',pi:true},
+ inv_charge_pv:{label:'Wechselrichter laden (PV-Priorität)',dir:'charge',pi:true},
+ bat_discharge:{label:'Batterie entladen',dir:'discharge',pi:true},
+ bat_charge:{label:'Batterie laden',dir:'charge',pi:true},
+ grid_discharge:{label:'Netz entladen (Zähler nötig)',dir:'discharge',pi:false},
+ grid_charge:{label:'Netz laden (Zähler nötig)',dir:'charge',pi:false},
+ inv_discharge_ac:{label:'Wechselrichter entladen (AC zuerst)',dir:'discharge',pi:true},
+ inv_charge_ac:{label:'Wechselrichter laden (AC zuerst)',dir:'charge',pi:true}};
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function inWindow(h,a,b){if(a===b)return false;if(a<b)return h>=a&&h<b;return h>=a||h<b;}
+
+function Controller(){this.reset();}
+Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;};
+Controller.prototype.flow=function(){return this.cmd==='charge'?this.sp:this.cmd==='discharge'?-this.sp:0;};
+Controller.prototype.set=function(cmd,p,reason){this.cmd=cmd;this.sp=cmd==='idle'?0:p;return{cmd:cmd,p:Math.round(this.sp*10)/10,reason:reason};};
+Controller.prototype.step=function(s,grid,soc,hour,dt){
+  var d;
+  if(s.grid_charge_on){d=this.gridCharge(s,soc,s.grid_charge_target_soc);if(d)return d;}
+  if(s.winter_on&&s.winter_grid_charge_on&&inWindow(hour,s.winter_window_start,s.winter_window_end)){d=this.gridCharge(s,soc,s.winter_target_soc);if(d)return d;}
+  if(!s.zero_export_on){this.idle=0;return this.set('idle',0,'Nulleinspeisung aus – Leerlauf');}
+  var minSoc=s.winter_on?s.winter_min_soc:s.min_soc;
+  var maxD=s.winter_on?Math.min(s.max_discharge_w,s.winter_max_discharge_w):s.max_discharge_w;
+  return this.zero(s,grid,soc,minSoc,maxD,dt);
+};
+Controller.prototype.gridCharge=function(s,soc,target){
+  if(this.done){if(soc<target-s.soc_hysteresis)this.done=false;else return null;}
+  else if(soc>=target){this.done=true;return null;}
+  this.blocked=false;
+  return this.set('charge',Math.round(Math.min(s.grid_charge_power_w,s.max_charge_w)),'Netzladen bis '+Math.round(target)+' %');
+};
+Controller.prototype.zero=function(s,grid,soc,minSoc,maxD,dt){
+  if(this.cmd==='charge'){grid-=this.flow();this.cmd='idle';this.sp=0;}
+  if(!s.soc_reserve_on)this.blocked=false;
+  else if(this.blocked){if(soc>=minSoc+s.soc_hysteresis)this.blocked=false;}
+  else if(soc<=minSoc)this.blocked=true;
+  if(this.blocked)return this.set('idle',0,'SoC-Reserve ('+Math.round(minSoc)+' %) erreicht');
+  var e=grid-s.target_grid_w;
+  if(this.cmd!=='discharge'){
+    if(grid<=s.start_import_w)return this.set('idle',0,'Leerlauf – kein relevanter Netzbezug');
+    this.idle=0;this.prev=e;
+    return this.set('discharge',clamp(e,0,maxD),'Nulleinspeisung gestartet');
+  }
+  var db=s.deadband_on?s.deadband_w:0;
+  var sp=this.sp;
+  if(Math.abs(e)>db){
+    var kiDt=Math.min(s.ki*dt,0.8);
+    var du=s.kp*(e-this.prev)+kiDt*e;
+    if(s.rate_limit_on)du=clamp(du,-s.max_step_w,s.max_step_w);
+    sp+=du;
+  }
+  this.prev=e;
+  sp=clamp(sp,0,maxD);
+  if(sp<=0&&s.idle_release_on){this.idle++;if(this.idle>=s.idle_cycles)return this.set('idle',0,'Kein Bedarf – Fernsteuerung freigegeben');}
+  else this.idle=0;
+  return this.set('discharge',Math.round(sp),'Nulleinspeisung (PI)');
+};
+
+function $(id){return document.getElementById(id);}
+var S=Object.assign({},DEF);
+var CAP_WH=8440, DT=5, N=150;
+var st={enabled:true,dry:false,paused:false,base:450,pv:0,hour:14,delay:1,lag:0.5,speed:4,lapse:30,wb:false,bump:0,soc:55,flow:0,q:[0],tick:0,role:null};
+var ctl=new Controller();
+var track=null;
+var hist={load:[],grid:[],bat:[],soc:[]};
+
+function pr(host,obj,key,label,min,max,step,unit,fmt){
+  var d=document.createElement('div');d.className='pr';
+  var l=document.createElement('label');l.textContent=label;
+  var i=document.createElement('input');i.type='range';i.min=min;i.max=max;i.step=step;i.value=obj[key];
+  var v=document.createElement('span');v.className='v';
+  function show(){v.textContent=(fmt?fmt(obj[key]):(Math.round(obj[key]*100)/100))+(unit?' '+unit:'');}
+  i.addEventListener('input',function(){obj[key]=parseFloat(i.value);show();if(obj===st&&key==='base')onDist();});
+  d.appendChild(l);d.appendChild(i);d.appendChild(v);host.appendChild(d);show();
+}
+function hh(x){var h=Math.floor(x),m=Math.round((x-h)*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+var scen=$('scen');
+pr(scen,st,'base','Hauslast',0,3000,10,'W');
+pr(scen,st,'pv','PV-Leistung (AC)',0,2000,10,'W');
+pr(scen,st,'hour','Uhrzeit',0,23.5,0.5,'',hh);
+pr(scen,st,'delay','Totzeit Gerät',0,3,1,'Zyklen');
+pr(scen,st,'lag','Trägheit Gerät',0,0.9,0.05,'');
+pr(scen,st,'speed','Tempo',1,15,1,'Zyklen/s');
+pr(scen,st,'lapse','SoC-Zeitraffer',1,120,1,'x');
+var z=$('p-zero');
+pr(z,S,'kp','Kp (Sofortreaktion)',0,1.5,0.05,'');
+pr(z,S,'ki','Ki (1/s)',0.01,0.5,0.01,'');
+pr(z,S,'target_grid_w','Ziel-Netzbezug',0,200,5,'W');
+pr(z,S,'deadband_w','Totband',0,100,1,'W');
+pr(z,S,'max_step_w','Max. Änderung/Zyklus',50,1200,10,'W');
+pr(z,S,'max_discharge_w','Max. Entladeleistung',0,1200,10,'W');
+pr(z,S,'start_import_w','Start-Schwelle',0,300,5,'W');
+pr(z,S,'idle_cycles','Leerlauf nach',1,60,1,'Zyklen');
+pr(z,S,'min_soc','Min. SoC',5,50,1,'%');
+pr(z,S,'soc_hysteresis','SoC-Hysterese',1,10,1,'%');
+var g=$('p-grid');
+pr(g,S,'grid_charge_target_soc','Ziel-SoC',10,100,1,'%');
+pr(g,S,'grid_charge_power_w','Ladeleistung',50,2200,10,'W');
+pr(g,S,'max_charge_w','Max. Ladeleistung',50,2200,10,'W');
+var w=$('p-winter');
+pr(w,S,'winter_min_soc','Min. SoC (Reserve)',5,80,1,'%');
+pr(w,S,'winter_target_soc','Ziel-SoC Netzladen',10,100,1,'%');
+pr(w,S,'winter_max_discharge_w','Max. Entladeleistung',0,1200,10,'W');
+pr(w,S,'winter_window_start','Netzladen von',0,23.5,0.5,'',hh);
+pr(w,S,'winter_window_end','Netzladen bis',0,23.5,0.5,'',hh);
+
+(function(){
+  var mp=$('man-pw');
+  var i=document.createElement('input');i.type='range';i.min=0;i.max=2200;i.step=10;i.value=S.manual_power_w;
+  var v=document.createElement('span');v.className='v';v.textContent=S.manual_power_w+' W';
+  i.addEventListener('input',function(){S.manual_power_w=+i.value;v.textContent=i.value+' W';});
+  mp.appendChild(i);mp.appendChild(v);
+})();
+
+var FUNCS=[['zero_export_on','Nulleinspeisung'],['grid_charge_on','Netzladen'],['winter_on','Winter-Modus'],['winter_grid_charge_on','Winter: Netzladen im Zeitfenster'],['soc_reserve_on','SoC-Reserve beachten'],['deadband_on','Totband verwenden'],['rate_limit_on','Änderungsbegrenzung'],['idle_release_on','Leerlauf freigeben'],['manual_on','Manueller Modus']];
+var fbox=$('funcs');
+FUNCS.forEach(function(f){var b=document.createElement('button');b.textContent=f[1];b.dataset.k=f[0];b.addEventListener('click',function(){S[f[0]]=!S[f[0]];refreshUI();});fbox.appendChild(b);});
+function fillSel(id,key,keys){var el=$(id);keys.forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=ROLES[k].label;el.appendChild(o);});el.value=S[key];el.addEventListener('change',function(){S[key]=el.value;});}
+var all=Object.keys(ROLES);
+fillSel('s-dis','discharge_role',all.filter(function(k){return ROLES[k].pi&&ROLES[k].dir==='discharge';}));
+fillSel('s-chg','charge_role',all.filter(function(k){return ROLES[k].pi&&ROLES[k].dir==='charge';}));
+fillSel('s-man','manual_role',all);
+[['remote','Fernsteuerung aktiv'],['charging','Netzladen läuft'],['reserve','SoC-Reserve greift'],['done','Ziel-SoC erreicht'],['window','Winter-Zeitfenster aktiv']].forEach(function(b){var s=document.createElement('span');s.className='bd';s.id='bd-'+b[0];s.textContent=b[1];$('badges').appendChild(s);});
+
+function refreshUI(){
+  Array.prototype.forEach.call(fbox.children,function(b){b.classList.toggle('on',!!S[b.dataset.k]);});
+  $('b-en').classList.toggle('on',st.enabled);$('b-dry').classList.toggle('on',st.dry);
+  $('b-wb').classList.toggle('on',st.wb);$('b-pause').textContent=st.paused?'Weiter':'Pause';
+}
+function onDist(){track={t0:st.tick,ok:0};}
+$('b-en').addEventListener('click',function(){st.enabled=!st.enabled;if(!st.enabled)ctl.reset();refreshUI();});
+$('b-dry').addEventListener('click',function(){st.dry=!st.dry;refreshUI();});
+$('b-kettle').addEventListener('click',function(){st.bump=6;onDist();});
+$('b-wb').addEventListener('click',function(){st.wb=!st.wb;refreshUI();onDist();});
+$('b-pause').addEventListener('click',function(){st.paused=!st.paused;refreshUI();});
+$('b-reset').addEventListener('click',function(){st.soc=55;st.flow=0;st.q=[];for(var i=0;i<st.delay;i++)st.q.push(0);ctl.reset();track=null;$('m-settle').textContent='–';hist={load:[],grid:[],bat:[],soc:[]};draw();});
+refreshUI();
+
+function draw1(cv,series,ymin,ymax,ticks,unit){
+  var dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=parseInt(cv.getAttribute('height'),10);
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';
+  var c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+  var cs=getComputedStyle(document.documentElement);
+  var gridc=cs.getPropertyValue('--grid').trim()||'#e1e0d9',mut=cs.getPropertyValue('--muted').trim()||'#898781';
+  var L=52,R=8,T=6,B=6,pw=W-L-R,ph=H-T-B;
+  function Y(v){return T+ph-(clamp(v,ymin,ymax)-ymin)/(ymax-ymin)*ph;}
+  c.font='11px system-ui,sans-serif';c.textAlign='right';c.textBaseline='middle';
+  ticks.forEach(function(t){var y=Y(t);c.strokeStyle=t===0&&ymin<0?mut:gridc;c.lineWidth=1;c.beginPath();c.moveTo(L,y);c.lineTo(L+pw,y);c.stroke();c.fillStyle=mut;c.fillText(t+' '+unit,L-6,y);});
+  series.forEach(function(s){
+    var d=s.data;if(d.length<2)return;
+    c.strokeStyle=s.color;c.lineWidth=2;c.lineJoin='round';c.setLineDash(s.dash||[]);c.beginPath();
+    for(var i=0;i<d.length;i++){var x=L+pw*(i/(N-1)),y=Y(d[i]);if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}
+    c.stroke();c.setLineDash([]);
+  });
+}
+function draw(){
+  draw1($('c-pow'),[{data:hist.load,color:'#898781',dash:[5,4]},{data:hist.grid,color:'#2a78d6'},{data:hist.bat,color:'#eb6834'}],-2200,3000,[-2000,-1000,0,1000,2000,3000],'W');
+  draw1($('c-soc'),[{data:hist.soc,color:'#1baf7a'}],0,100,[0,50,100],'%');
+}
+
+function rnd(){return (Math.random()+Math.random()+Math.random()-1.5)*8;}
+function stepSim(){
+  st.tick++;
+  var load=st.base+(st.bump>0?2000:0)+(st.wb?4000:0);
+  if(st.bump>0)st.bump--;
+  while(st.q.length<st.delay)st.q.push(st.q.length?st.q[st.q.length-1]:0);
+  while(st.q.length>st.delay)st.q.shift();
+  var gridW=load-st.pv+st.flow+rnd();
+  var dec,role=null;
+  if(!st.enabled){ctl.reset();dec={cmd:'idle',p:0,reason:'Regler deaktiviert'};}
+  else if(S.manual_on){
+    ctl.reset();var r=ROLES[S.manual_role];
+    if(r.dir){dec={cmd:r.dir,p:S.manual_power_w,reason:'Manuell: '+r.label};role=S.manual_role;}
+    else dec={cmd:'idle',p:0,reason:'Manuell: Aus (Gerät autonom)'};
+  }else{
+    dec=ctl.step(S,gridW,st.soc,st.hour,DT);
+    role=dec.cmd==='discharge'?S.discharge_role:dec.cmd==='charge'?S.charge_role:null;
+  }
+  st.role=role;
+  var cmd=(!st.enabled||st.dry)?0:(dec.cmd==='charge'?dec.p:dec.cmd==='discharge'?-dec.p:0);
+  st.q.push(cmd);var applied=st.q.shift();
+  st.flow+=(1-st.lag)*(applied-st.flow);
+  st.soc=clamp(st.soc+st.flow*DT/3600*st.lapse/CAP_WH*100,0,100);
+  if(track){
+    if(Math.abs(gridW-S.target_grid_w)<=40)track.ok++;else track.ok=0;
+    if(track.ok>=3){var n=st.tick-track.t0-2;track=null;$('m-settle').textContent=n+' Zyklen ('+n*DT+' s)';}
+  }
+  $('m-load').textContent=Math.round(load)+' W';
+  $('m-grid').textContent=Math.round(gridW)+' W';
+  $('m-bat').textContent=Math.round(st.flow)+' W';
+  $('m-soc').textContent=(Math.round(st.soc*10)/10)+' %';
+  $('m-sp').textContent=(dec.cmd==='charge'?'+':dec.cmd==='discharge'?'−':'')+Math.round(dec.p)+' W';
+  $('status').textContent=(st.dry&&st.enabled?'[Simulation] ':'')+dec.reason;
+  $('amode').textContent=role?ROLES[role].label:ROLES.disabled.label;
+  var flags={remote:st.enabled&&!st.dry&&!!role,charging:dec.cmd==='charge',reserve:ctl.blocked,done:ctl.done,window:S.winter_on&&inWindow(st.hour,S.winter_window_start,S.winter_window_end)};
+  for(var k in flags)$('bd-'+k).classList.toggle('on',!!flags[k]);
+  hist.load.push(Math.round(load-st.pv));hist.grid.push(Math.round(gridW));hist.bat.push(Math.round(st.flow));hist.soc.push(Math.round(st.soc*10)/10);
+  for(var h in hist){if(hist[h].length>N)hist[h].shift();}
+  draw();
+}
+function loop(){if(!st.paused)stepSim();setTimeout(loop,1000/st.speed);}
+window.addEventListener('resize',draw);
+loop();
+</script>
+</body>
+</html>

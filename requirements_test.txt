@@ -1,0 +1,4 @@
+# Für echte HA-Tests in Claude Code (optional, siehe CLAUDE.md)
+pytest
+pytest-asyncio
+pytest-homeassistant-custom-component

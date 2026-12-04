@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Avocado 22 Pro Regler",
+        "description": "Wähle die Entitäten der Solakon-ONE-Integration und deinen Netzleistungs-Sensor (positiv = Netzbezug, negativ = Einspeisung).",
+        "data": {
+          "grid_power_entity": "Netzleistung (W, + = Bezug)",
+          "soc_entity": "Batterie-SoC",
+          "remote_mode_entity": "Fernsteuer-Modus (select)",
+          "remote_power_entity": "Fernsteuer-Leistung (number)",
+          "remote_timeout_entity": "Fernsteuer-Timeout (number, optional)",
+          "device_max_soc_entity": "Solakon Max-SoC-Limit (number, optional)"
+        }
+      },
+      "modes": {
+        "title": "Solakon-Modi zuordnen",
+        "description": "Ordne jedem der neun Fernsteuer-Modi die passende Option deiner Solakon-Integration zu (Vorschläge sind vorausgefüllt). 'Aus' und mindestens ein Entlade-Modus sind Pflicht. Nicht zugeordnete Modi stehen später nicht zur Auswahl.",
+        "data": {
+          "option_disabled": "Aus / Fernsteuerung deaktiviert",
+          "option_inv_discharge_pv": "Wechselrichter entladen (PV-Priorität)",
+          "option_inv_charge_pv": "Wechselrichter laden (PV-Priorität)",
+          "option_bat_discharge": "Batterie entladen",
+          "option_bat_charge": "Batterie laden",
+          "option_grid_discharge": "Netz entladen (Zähler nötig)",
+          "option_grid_charge": "Netz laden (Zähler nötig)",
+          "option_inv_discharge_ac": "Wechselrichter entladen (AC zuerst)",
+          "option_inv_charge_ac": "Wechselrichter laden (AC zuerst)"
+        }
+      }
+    },
+    "error": {
+      "discharge_required": "Bitte mindestens einen Entlade-Modus zuordnen (z. B. Wechselrichter entladen)."
+    },
+    "abort": {
+      "already_configured": "Der Regler ist bereits eingerichtet.",
+      "no_options": "Die gewählte Select-Entität liefert keine Optionen (nicht verfügbar?)."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Regler-Einstellungen",
+        "data": {
+          "interval": "Regelintervall (s)",
+          "timeout": "Fernsteuer-Timeout (s)",
+          "device_max_soc_entity": "Solakon Max-SoC-Limit (number, optional)"
+        }
+      }
+    }
+  }
+}

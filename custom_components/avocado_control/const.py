@@ -1,0 +1,29 @@
+"""Konstanten für Avocado 22 Pro Regler."""
+from homeassistant.const import Platform
+
+DOMAIN = "avocado_control"
+PLATFORMS = [
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.SWITCH,
+    Platform.SELECT,
+    Platform.NUMBER,
+    Platform.TIME,
+]
+
+# Config-Entry-Daten (Entitäten der Solakon-Integration + Messwerte)
+CONF_GRID = "grid_power_entity"  # Netzleistung in W, positiv = Bezug
+CONF_SOC = "soc_entity"
+CONF_MODE_SELECT = "remote_mode_entity"
+CONF_POWER_NUMBER = "remote_power_entity"
+CONF_TIMEOUT_NUMBER = "remote_timeout_entity"
+CONF_MAX_SOC_NUMBER = "device_max_soc_entity"  # optional: Max-SoC-Limit des Solakon
+CONF_OPT_PREFIX = "option_"  # + Rollenschlüssel, z. B. option_inv_discharge_pv
+
+# Options
+CONF_INTERVAL = "interval"
+CONF_TIMEOUT = "timeout"
+DEFAULT_INTERVAL = 5
+DEFAULT_TIMEOUT = 120
+
+STORE_VERSION = 1

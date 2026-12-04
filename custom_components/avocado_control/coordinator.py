@@ -1,0 +1,311 @@
+"""Coordinator: liest Messwerte, ruft die Regelung auf, schreibt in die Solakon-Entitäten."""
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import timedelta
+from time import monotonic
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_GRID,
+    CONF_INTERVAL,
+    CONF_MAX_SOC_NUMBER,
+    CONF_MODE_SELECT,
+    CONF_OPT_PREFIX,
+    CONF_POWER_NUMBER,
+    CONF_SOC,
+    CONF_TIMEOUT,
+    CONF_TIMEOUT_NUMBER,
+    DEFAULT_INTERVAL,
+    DEFAULT_TIMEOUT,
+    DOMAIN,
+    STORE_VERSION,
+)
+from .controller import CHARGE, DISCHARGE, IDLE, Controller, Decision, Settings
+from .roles import ROLE_LIST, ROLES
+
+_LOGGER = logging.getLogger(__name__)
+
+type AvocadoConfigEntry = ConfigEntry["AvocadoCoordinator"]
+
+
+class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
+    """Regelkreis für den Avocado 22 Pro (über die Solakon-ONE-Entitäten)."""
+
+    config_entry: AvocadoConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: AvocadoConfigEntry) -> None:
+        self.conf: dict[str, Any] = {**entry.data, **entry.options}
+        self.interval = int(self.conf.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        self.timeout = int(self.conf.get(CONF_TIMEOUT, DEFAULT_TIMEOUT))
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=timedelta(seconds=self.interval),
+        )
+        self.controller = Controller()
+        self.settings = Settings()
+        # Sichere Voreinstellung: aus + Simulation, bis der Nutzer bewusst freigibt
+        self.enabled = False
+        self.dry_run = True
+        self._store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        self._last_option: str | None = None
+        self._last_power: int | None = None
+        self._was_active = False
+        self.active_role: str | None = None
+        self.grid_w: float | None = None
+        self.error_w: float | None = None
+        self._cycle = 0
+        self._orig_max_soc: float | None = None  # Gerätewert vor unserem Eingriff
+        self._last_run: float | None = None
+        self._timeout_every = max(1, int(self.timeout / 2 / self.interval))
+
+        # Zuordnung Rolle -> Optionsname der Solakon-Select-Entität
+        self.role_options: dict[str, str] = {
+            r.key: self.conf[f"{CONF_OPT_PREFIX}{r.key}"]
+            for r in ROLE_LIST
+            if self.conf.get(f"{CONF_OPT_PREFIX}{r.key}")
+        }
+
+    # ----------------------------------------------------------- Rollen
+    def available_roles(self, *, pi_only: bool = False, direction: str | None = None) -> list[str]:
+        """Zugeordnete Rollen (ohne 'Aus'), optional gefiltert."""
+        return [
+            r.key
+            for r in ROLE_LIST
+            if r.key in self.role_options
+            and r.key != "disabled"
+            and (not pi_only or r.pi_ok)
+            and (direction is None or r.direction == direction)
+        ]
+
+    def effective_role(self, wanted: str, direction: str) -> str | None:
+        """Gewünschte Rolle, sonst die erste passende zugeordnete."""
+        pool = self.available_roles(pi_only=True, direction=direction)
+        if wanted in pool:
+            return wanted
+        return pool[0] if pool else None
+
+    @property
+    def remote_active(self) -> bool:
+        """True, wenn der Regler die Fernsteuerung des Geräts gerade übernommen hat."""
+        return (
+            self._was_active
+            and not self.dry_run
+            and self._last_option != self.role_options.get("disabled")
+        )
+
+    # ----------------------------------------------------------- Persistenz
+    async def async_load(self) -> None:
+        data = await self._store.async_load()
+        if not data:
+            return
+        self.settings.update_from_dict(data.get("settings", {}))
+        self.enabled = data.get("enabled", self.enabled)
+        self.dry_run = data.get("dry_run", self.dry_run)
+        self._orig_max_soc = data.get("orig_max_soc")
+
+    def _data_to_save(self) -> dict[str, Any]:
+        return {
+            "settings": self.settings.to_dict(),
+            "enabled": self.enabled,
+            "dry_run": self.dry_run,
+            "orig_max_soc": self._orig_max_soc,
+        }
+
+    def async_save(self) -> None:
+        self._store.async_delay_save(self._data_to_save, 1)
+
+    # ----------------------------------------------------------- Regelzyklus
+    def _read(self, entity_id: str) -> float | None:
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return None
+        try:
+            return float(state.state)
+        except ValueError:
+            return None
+
+    async def _async_sync_device_max_soc(self) -> None:
+        """Max-SoC am Solakon setzen (begrenzt auch das PV-Laden) und danach wiederherstellen."""
+        entity = self.conf.get(CONF_MAX_SOC_NUMBER)
+        if not entity:
+            return
+        s = self.settings
+        active = self.enabled and not self.dry_run and s.max_soc_on
+        current = self._read(entity)
+        if current is None:
+            return
+        if active:
+            if self._orig_max_soc is None:
+                self._orig_max_soc = current
+                self.async_save()
+            desired: float | None = float(s.max_soc)
+        elif self._orig_max_soc is not None:
+            desired = self._orig_max_soc
+        else:
+            return
+        if abs(current - desired) >= 0.5:
+            try:
+                await self._set_number(entity, desired)
+            except Exception:  # noqa: BLE001 – z. B. Wert außerhalb des Gerätebereichs
+                _LOGGER.warning("Max-SoC %.0f %% konnte nicht am Gerät gesetzt werden", desired)
+                return
+        if not active:
+            self._orig_max_soc = None
+            self.async_save()
+
+    async def _async_update_data(self) -> Decision:
+        self._cycle += 1
+        await self._async_sync_device_max_soc()
+
+        if not self.enabled:
+            await self.async_release()
+            self.controller.reset()
+            self._last_run = None
+            return Decision(IDLE, 0.0, "Regler deaktiviert")
+
+        grid = self._read(self.conf[CONF_GRID])
+        soc = self._read(self.conf[CONF_SOC])
+        if grid is not None:
+            self.grid_w = grid
+            self.error_w = round(grid - self.settings.target_grid_w, 1)
+
+        s = self.settings
+
+        # Manueller Modus: jeder der neun Solakon-Modi mit fester Leistung, überschreibt alles
+        if s.manual_on:
+            role = ROLES.get(s.manual_role)
+            was_blocked = self.controller.max_blocked  # Hysterese über reset() retten
+            self.controller.reset()
+            self.controller.max_blocked = was_blocked
+            self._last_run = None
+            if role is None or role.key not in self.role_options:
+                await self.async_release()
+                return Decision(IDLE, 0.0, "Manuell: Modus nicht zugeordnet")
+            if role.direction is None:
+                decision = Decision(IDLE, 0.0, "Manuell: Aus (Gerät autonom)")
+                await self._async_apply(decision, None)
+                return decision
+            if role.direction == CHARGE and soc is not None and self.controller.update_max_soc(s, soc):
+                decision = Decision(IDLE, 0.0, f"Manuell: Max-SoC ({s.max_soc:.0f} %) erreicht")
+                await self._async_apply(decision, None)
+                return decision
+            decision = Decision(role.direction, float(s.manual_power_w), f"Manuell: {role.label}")
+            await self._async_apply(decision, role.key)
+            return decision
+
+        if grid is None or soc is None:
+            # Failsafe: ohne Messwerte keine Fernsteuerung
+            await self.async_release()
+            self.controller.reset()
+            self._last_run = None
+            return Decision(IDLE, 0.0, "Messwerte nicht verfügbar – Fernsteuerung freigegeben")
+
+        now_m = monotonic()
+        dt = self.interval if self._last_run is None else now_m - self._last_run
+        self._last_run = now_m
+        dt = max(0.5, min(dt, 3.0 * self.interval))
+        decision = self.controller.step(
+            s, grid, soc, dt_util.now().time().replace(microsecond=0), dt
+        )
+
+        role: str | None = None
+        if decision.command == DISCHARGE:
+            role = self.effective_role(s.discharge_role, DISCHARGE)
+        elif decision.command == CHARGE:
+            role = self.effective_role(s.charge_role, CHARGE)
+        if decision.command != IDLE and role is None:
+            self.controller.reset()
+            await self.async_release()
+            return Decision(IDLE, 0.0, "Kein passender Solakon-Modus zugeordnet")
+
+        await self._async_apply(decision, role)
+        return decision
+
+    # ----------------------------------------------------------- Schreiben
+    async def _select_option(self, option: str) -> None:
+        await self.hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": self.conf[CONF_MODE_SELECT], "option": option},
+            blocking=True,
+        )
+
+    async def _set_number(self, entity_id: str, value: float) -> None:
+        await self.hass.services.async_call(
+            "number", "set_value", {"entity_id": entity_id, "value": value}, blocking=True
+        )
+
+    async def _write_timeout(self) -> None:
+        entity = self.conf.get(CONF_TIMEOUT_NUMBER)
+        if entity:
+            await self._set_number(entity, self.timeout)
+
+    async def _async_restore_device_max_soc(self) -> None:
+        entity = self.conf.get(CONF_MAX_SOC_NUMBER)
+        if entity and self._orig_max_soc is not None:
+            try:
+                await self._set_number(entity, self._orig_max_soc)
+            except Exception:  # noqa: BLE001
+                return
+            self._orig_max_soc = None
+            self.async_save()
+
+    async def async_release(self) -> None:
+        """Fernsteuerung beenden (Gerät läuft wieder autonom) – nur wenn wir zuvor geschrieben haben."""
+        await self._async_restore_device_max_soc()
+        if not self._was_active:
+            return
+        await self._async_apply(Decision(IDLE, 0.0, "Freigabe"), None, force=True)
+        self._was_active = False
+
+    async def _async_apply(self, d: Decision, role: str | None, force: bool = False) -> None:
+        if self.dry_run and not force:
+            self.active_role = role if d.command != IDLE else None
+            return
+        disabled = self.role_options.get("disabled")
+        if d.command == IDLE or role is None:
+            option, value = disabled, 0.0
+            self.active_role = None
+        else:
+            option = self.role_options[role]
+            value = d.power_w
+            # Teilen sich Lade- und Entlade-Rolle dieselbe Option, steckt die Richtung im Vorzeichen
+            if ROLES[role].direction == CHARGE:
+                discharge_opts = {
+                    self.role_options.get(r.key) for r in ROLE_LIST if r.direction == DISCHARGE
+                }
+                if option in discharge_opts:
+                    value = -value
+            self.active_role = role
+        if option is None:
+            return
+
+        if option != self._last_option:
+            # Reihenfolge laut Community: erst Modus + Timeout, dann Leistung
+            await self._select_option(option)
+            self._last_option = option
+            self._last_power = None
+            if d.command != IDLE:
+                self._was_active = True
+                await self._write_timeout()
+                await asyncio.sleep(1)
+        elif d.command != IDLE and self._cycle % self._timeout_every == 0:
+            await self._write_timeout()
+
+        if d.command != IDLE:
+            target = round(value)
+            if target != self._last_power:
+                await self._set_number(self.conf[CONF_POWER_NUMBER], target)
+                self._last_power = target

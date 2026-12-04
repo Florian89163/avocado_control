@@ -1,0 +1,115 @@
+"""Diagnose-Sensoren: Sollleistung und Status."""
+from __future__ import annotations
+
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import UnitOfPower
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .roles import ROLES
+from .controller import CHARGE, DISCHARGE
+from .coordinator import AvocadoConfigEntry
+from .entity import AvocadoEntity
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: AvocadoConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    c = entry.runtime_data
+    async_add_entities([SetpointSensor(c), StatusSensor(c), ErrorSensor(c), CommandSensor(c), ActiveModeSensor(c)])
+
+
+class SetpointSensor(AvocadoEntity, SensorEntity):
+    _domain = "sensor"
+    _attr_name = "Sollleistung Batterie"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "setpoint")
+
+    @property
+    def native_value(self) -> float | None:
+        d = self.coordinator.data
+        if d is None:
+            return None
+        # Vorzeichen wie beim Netz: Laden positiv, Entladen negativ
+        if d.command == CHARGE:
+            return d.power_w
+        if d.command == DISCHARGE:
+            return -d.power_w
+        return 0.0
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        d = self.coordinator.data
+        return {"command": d.command if d else None, "simulation": self.coordinator.dry_run}
+
+
+class StatusSensor(AvocadoEntity, SensorEntity):
+    _domain = "sensor"
+    _attr_name = "Status"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "status")
+
+    @property
+    def native_value(self) -> str | None:
+        d = self.coordinator.data
+        if d is None:
+            return None
+        prefix = "[Simulation] " if self.coordinator.dry_run and self.coordinator.enabled else ""
+        return f"{prefix}{d.reason}"[:255]
+
+
+class ErrorSensor(AvocadoEntity, SensorEntity):
+    _domain = "sensor"
+    _attr_name = "Regelabweichung"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "error")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.error_w
+
+
+class CommandSensor(AvocadoEntity, SensorEntity):
+    _domain = "sensor"
+    _attr_name = "Befehl"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["idle", "charge", "discharge"]
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "command")
+
+    @property
+    def native_value(self) -> str | None:
+        d = self.coordinator.data
+        return d.command if d else None
+
+
+class ActiveModeSensor(AvocadoEntity, SensorEntity):
+    _domain = "sensor"
+    _attr_name = "Aktiver Solakon-Modus"
+    _attr_icon = "mdi:swap-horizontal-bold"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "active_mode")
+
+    @property
+    def native_value(self) -> str:
+        role = self.coordinator.active_role
+        return ROLES[role].label if role else "Aus (Gerät autonom)"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        role = self.coordinator.active_role
+        return {
+            "solakon_option": self.coordinator.role_options.get(role) if role else None,
+            "simulation": self.coordinator.dry_run,
+        }

@@ -1,0 +1,66 @@
+"""Schalter: Regler aktiv, Simulation und je ein Schalter pro Funktion."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .coordinator import AvocadoConfigEntry
+from .entity import AvocadoEntity
+
+# (Halter, Schlüssel, Name, Icon)  –  Halter: "c" = Coordinator, "s" = Settings
+SWITCHES = (
+    ("c", "enabled", "Regler aktiv", "mdi:power"),
+    ("c", "dry_run", "Simulation (nicht schreiben)", "mdi:flask-outline"),
+    ("s", "zero_export_on", "Nulleinspeisung", "mdi:transmission-tower-off"),
+    ("s", "grid_charge_on", "Netzladen", "mdi:transmission-tower-import"),
+    ("s", "winter_on", "Winter-Modus", "mdi:snowflake"),
+    ("s", "winter_grid_charge_on", "Winter: Netzladen im Zeitfenster", "mdi:weather-night"),
+    ("s", "manual_on", "Manueller Modus (überschreibt alles)", "mdi:hand-pointing-right"),
+    ("s", "soc_reserve_on", "SoC-Reserve beachten", "mdi:battery-lock"),
+    ("s", "max_soc_on", "Max-SoC-Begrenzer", "mdi:battery-arrow-up"),
+    ("s", "deadband_on", "Totband verwenden", "mdi:arrow-collapse-horizontal"),
+    ("s", "rate_limit_on", "Änderungsbegrenzung pro Zyklus", "mdi:speedometer-slow"),
+    ("s", "idle_release_on", "Fernsteuerung im Leerlauf freigeben", "mdi:hand-back-left"),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: AvocadoConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    c = entry.runtime_data
+    async_add_entities(AvocadoSwitch(c, *s) for s in SWITCHES)
+
+
+class AvocadoSwitch(AvocadoEntity, SwitchEntity):
+    _domain = "switch"
+
+    def __init__(self, coordinator, holder: str, key: str, name: str, icon: str) -> None:
+        super().__init__(coordinator, key)
+        self._target = coordinator if holder == "c" else coordinator.settings
+        self._key = key
+        self._attr_name = name
+        self._attr_icon = icon
+
+    @property
+    def is_on(self) -> bool:
+        return bool(getattr(self._target, self._key))
+
+    async def _set(self, value: bool) -> None:
+        setattr(self._target, self._key, value)
+        if self._key == "dry_run" and value:
+            # Beim Wechsel in die Simulation das Gerät freigeben
+            await self.coordinator.async_release()
+        if self._key == "enabled" and not value:
+            self.coordinator.controller.reset()
+        self.coordinator.async_save()
+        self.async_write_ha_state()
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set(False)

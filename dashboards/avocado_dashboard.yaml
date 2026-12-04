@@ -1,0 +1,162 @@
+# Avocado 22 Pro Regler – Dashboard
+# Einbau: Einstellungen → Dashboards → Dashboard hinzufügen → neues Dashboard öffnen →
+# Stift (oben rechts) → ⋮ → "Raw-Konfigurationseditor" → gesamten Inhalt dieser Datei einfügen.
+title: Avocado Regler
+views:
+  - title: Regler
+    path: regler
+    icon: mdi:battery-sync
+    cards:
+      # ---- Betrieb ---------------------------------------------------------
+      - type: vertical-stack
+        cards:
+          - type: horizontal-stack
+            cards:
+              - type: tile
+                entity: switch.avocado_enabled
+                name: Regler aktiv
+                features:
+                  - type: toggle
+              - type: tile
+                entity: switch.avocado_dry_run
+                name: Simulation
+                icon: mdi:flask-outline
+                features:
+                  - type: toggle
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: sensor.avocado_status
+                name: Status
+              - entity: sensor.avocado_setpoint
+                name: Sollleistung (+ laden / − entladen)
+              - entity: sensor.avocado_error
+                name: Regelabweichung
+              - entity: sensor.avocado_command
+                name: Befehl
+              - entity: sensor.avocado_active_mode
+                name: Aktiver Solakon-Modus
+              - entity: binary_sensor.avocado_remote_active
+              - entity: binary_sensor.avocado_charging
+              - entity: binary_sensor.avocado_soc_reserve_active
+              - entity: binary_sensor.avocado_max_soc_active
+              - entity: binary_sensor.avocado_grid_charge_done
+              - entity: binary_sensor.avocado_winter_window_active
+
+      - type: history-graph
+        title: Sollleistung Batterie
+        hours_to_show: 3
+        entities:
+          - entity: sensor.avocado_setpoint
+          - entity: sensor.avocado_error
+          # Eigenen Netz- und SoC-Sensor hier ergänzen, z. B.:
+          # - entity: sensor.dein_netzleistung
+          # - entity: sensor.solakon_one_battery_soc
+
+      # ---- Funktionen einzeln schalten -------------------------------------
+      - type: entities
+        title: Funktionen
+        show_header_toggle: false
+        entities:
+          - entity: switch.avocado_zero_export_on
+          - entity: switch.avocado_grid_charge_on
+          - entity: switch.avocado_winter_on
+          - entity: switch.avocado_winter_grid_charge_on
+          - type: divider
+          - entity: switch.avocado_soc_reserve_on
+          - entity: switch.avocado_max_soc_on
+          - entity: switch.avocado_deadband_on
+          - entity: switch.avocado_rate_limit_on
+          - entity: switch.avocado_idle_release_on
+
+      # ---- Solakon-Modi ----------------------------------------------------
+      - type: entities
+        title: Solakon-Modi
+        show_header_toggle: false
+        entities:
+          - entity: select.avocado_discharge_role
+            name: Modus bei Nulleinspeisung
+          - entity: select.avocado_charge_role
+            name: Modus bei Netzladen
+          - type: divider
+          - entity: switch.avocado_manual_on
+            name: Manueller Modus (überschreibt alles)
+          - entity: select.avocado_manual_role
+            name: Manueller Modus – Solakon-Modus
+          - entity: number.avocado_manual_power_w
+            name: Manuelle Leistung
+      - type: markdown
+        content: >
+          **Welcher Modus wofür?** *Wechselrichter entladen (PV-Priorität)* ist
+          der übliche Modus für Nulleinspeisung. *Batterie entladen/laden* regelt
+          direkt am Akku. *AC zuerst* nutzt zuerst die AC-Seite. *Netz laden/entladen*
+          braucht einen am Gerät angeschlossenen Zähler und ist nur im manuellen
+          Modus wählbar.
+
+      # ---- Nulleinspeisung -------------------------------------------------
+      - type: entities
+        title: Nulleinspeisung
+        show_header_toggle: false
+        entities:
+          - entity: number.avocado_target_grid_w
+            name: Ziel-Netzbezug
+          - entity: number.avocado_max_discharge_w
+            name: Max. Entladeleistung
+          - entity: number.avocado_min_soc
+            name: Min. SoC
+          - entity: number.avocado_soc_hysteresis
+            name: SoC-Hysterese
+          - entity: number.avocado_start_import_w
+            name: Start-Schwelle Netzbezug
+          - entity: number.avocado_idle_cycles
+            name: Leerlauf nach Zyklen
+
+      # ---- PI-Regler -------------------------------------------------------
+      - type: entities
+        title: PI-Regler (Feintuning)
+        show_header_toggle: false
+        entities:
+          - entity: number.avocado_kp
+            name: Kp – Sofortreaktion auf Lastsprünge
+          - entity: number.avocado_ki
+            name: Ki – Ausregeln der Restabweichung (1/s)
+          - entity: number.avocado_deadband_w
+            name: Totband
+          - entity: number.avocado_max_step_w
+            name: Max. Änderung pro Zyklus
+      - type: markdown
+        content: >
+          **Tuning:** Startwerte Kp 0,3 / Ki 0,08. Schwingt die Leistung um den
+          Sollwert, zuerst **Ki senken**, dann Kp. Reagiert der Regler zu träge,
+          Ki in kleinen Schritten (0,02) erhöhen. Je träger das Gerät auf neue
+          Sollwerte reagiert, desto kleiner müssen Kp und Ki sein.
+
+      # ---- Netzladen -------------------------------------------------------
+      - type: entities
+        title: Netzladen / Max-SoC
+        show_header_toggle: false
+        entities:
+          - entity: number.avocado_max_soc
+            name: Max. SoC (Begrenzer)
+          - entity: number.avocado_grid_charge_target_soc
+            name: Ziel-SoC
+          - entity: number.avocado_grid_charge_power_w
+            name: Ladeleistung
+          - entity: number.avocado_max_charge_w
+            name: Max. Ladeleistung
+
+      # ---- Winter ----------------------------------------------------------
+      - type: entities
+        title: Winter-Modus
+        show_header_toggle: false
+        entities:
+          - entity: number.avocado_winter_min_soc
+            name: Min. SoC (Reserve)
+          - entity: number.avocado_winter_max_discharge_w
+            name: Max. Entladeleistung
+          - entity: number.avocado_winter_target_soc
+            name: Ziel-SoC beim Netzladen
+          - entity: time.avocado_winter_window_start
+            name: Netzladen von
+          - entity: time.avocado_winter_window_end
+            name: Netzladen bis

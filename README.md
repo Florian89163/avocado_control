@@ -1,0 +1,72 @@
+# Avocado 22 Pro Regler (Home Assistant)
+
+Custom Integration, die den Avocado 22 Pro (= Solakon ONE / FoxESS MQ-2200) über die
+**Solakon-ONE-Integration** regelt. Die Solakon-Integration bleibt Datenquelle und Schnittstelle
+zum Gerät; dieser Regler schreibt nur in deren Fernsteuer-Entitäten.
+
+## Funktionen
+Jede Funktion hat einen eigenen Schalter (alle Entitäten legt die Integration selbst an, es sind keine
+manuellen Helfer wie input_boolean oder input_number nötig). Priorität pro Zyklus:
+Netzladen → Winter-Netzladen im Zeitfenster → Nulleinspeisung → Leerlauf.
+
+| Schalter | Wirkung |
+|---|---|
+| Regler aktiv | Hauptschalter; aus = Fernsteuerung wird freigegeben |
+| Simulation | berechnet alles, schreibt aber nichts ins Gerät (Standard: an) |
+| Nulleinspeisung | PI-Regler (Kp/Ki, stoßfrei, Anti-Windup) auf den Netzbezug |
+| Netzladen | lädt mit fester Leistung bis zum Ziel-SoC, danach zurück in die Nulleinspeisung |
+| Winter-Modus | höhere SoC-Reserve und gedrosselte Entladung |
+| Winter: Netzladen im Zeitfenster | im Winter-Modus nachts bis zum Winter-Ziel-SoC laden |
+| Max-SoC-Begrenzer | stoppt jedes Laden (Netz, Winter, manuell) bei „Max. SoC“, Wiederfreigabe nach Hysterese; mit optionaler Solakon-Max-SoC-Entität wird das Limit auch am Gerät gesetzt und begrenzt so das PV-Laden |
+| SoC-Reserve beachten | Entladung stoppt am Min-SoC (gilt auch für die Winter-Reserve) |
+| Totband verwenden | kleine Abweichungen werden nicht nachgeregelt |
+| Änderungsbegrenzung pro Zyklus | begrenzt Sprünge der Sollleistung |
+| Fernsteuerung im Leerlauf freigeben | bei Bedarf 0 gibt der Regler das Gerät wieder frei |
+| Manueller Modus | überschreibt alle Funktionen: gewählter Solakon-Modus mit fester Leistung |
+
+## Solakon-Modi
+Alle neun Fernsteuer-Modi werden unterstützt. Beim Einrichten ordnest du jedem Modus die passende Option
+deiner Solakon-Integration zu (Vorschläge für englische/deutsche Namen und Zahlenwerte sind vorausgefüllt):
+Aus, Wechselrichter entladen/laden (PV-Priorität), Batterie entladen/laden, Netz entladen/laden,
+Wechselrichter entladen/laden (AC zuerst). Danach wählst du je Funktion den Modus:
+- **Nulleinspeisung**: `Solakon-Modus: Nulleinspeisung` (Standard: Wechselrichter entladen, PV-Priorität;
+  möglich: Batterie entladen, AC zuerst)
+- **Netzladen**: `Solakon-Modus: Netzladen` (Standard: Wechselrichter laden, PV-Priorität;
+  möglich: Batterie laden, AC zuerst)
+- **Manueller Modus**: jeder zugeordnete Modus, auch Netz laden/entladen, mit fester Leistung.
+  Die Netz-Modi benötigen einen am Gerät angeschlossenen Zähler; ihr Sollwert bezieht sich auf den Zählerpunkt.
+  Deshalb sind sie nur manuell wählbar und nicht im PI-Regler.
+Teilen sich Lade- und Entlade-Modus dieselbe Option (ein einziger Leistungs-Modus), steckt die Richtung
+automatisch im Vorzeichen (negativ = laden).
+
+Hilfsentitäten (nur lesen): Status, Sollleistung, Regelabweichung, Befehl sowie die Binärsensoren
+Fernsteuerung aktiv, Netzladen läuft, SoC-Reserve greift, Max-SoC erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv.
+Failsafe: Sensor ausgefallen, Regler aus oder Integration entladen → Fernsteuerung wird freigegeben;
+zusätzlich läuft der Fernsteuer-Timeout des Geräts.
+
+## Installation
+`custom_components/avocado_control` nach `/config/custom_components/` kopieren, HA neu starten,
+Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 Pro Regler".
+
+## Inbetriebnahme (wichtig)
+1. Netz-Sensor wählen: Leistung in W, **positiv = Bezug**. (Umgekehrtes Vorzeichen → per Template-Sensor drehen.)
+2. Modus-Zuordnung: Optionen des Fernsteuer-Modus zuordnen (Aus / Entladen / Laden). Falls dein Gerät nur einen
+   Leistungs-Modus mit vorzeichenbehafteter Leistung kennt: "Leistung mit Vorzeichen" aktivieren.
+3. **Simulation an lassen**, Schalter "Nulleinspeisung" + "Regler aktiv" einschalten, Sensor *Sollleistung Batterie*
+   und *Status* beobachten (negativ = Entladen, positiv = Laden).
+4. Plausibel? Dann *Simulation* ausschalten. Bei Problemen: *Regler aktiv* aus → Fernsteuerung wird freigegeben.
+
+## Oberfläche
+`dashboards/avocado_dashboard.yaml` ist ein fertiges Dashboard (Schalter, Status, alle Parameter, Tuning-Hinweis).
+Einbau: Einstellungen → Dashboards → Dashboard hinzufügen → öffnen → Stift → ⋮ → Raw-Konfigurationseditor → Inhalt einfügen.
+Alle Entitäten haben feste IDs (`number.avocado_kp`, `switch.avocado_winter_on`, …), die Parameter sind aber auch
+auf der Geräteseite der Integration einstellbar. Das Regelintervall und der Fernsteuer-Timeout stehen unter
+Integration → Konfigurieren.
+
+## PI-Tuning
+Startwerte Kp 0,3 / Ki 0,08 (bei 5 s Intervall). Schwingt die Leistung, zuerst Ki senken. Die Simulation
+`python3 tests/pi_tuning.py` zeigt das Verhalten gegen eine Strecke mit Totzeit: höhere Werte (z. B. Ki 0,15+)
+schwingen, sobald das Gerät ≥ 1 Zyklus Verzögerung hat. Ki*Intervall ist intern auf 0,8 begrenzt.
+
+## Tests
+`python3 tests/sim.py` – Simulation der Regelungslogik (ohne Home Assistant).

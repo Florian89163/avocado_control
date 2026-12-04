@@ -1,0 +1,127 @@
+"""Coordinator-Test mit HA-Stubs: welche Modi/Werte würden in die Solakon-Entitäten geschrieben? (python3 tests/coordinator_test.py)"""
+import asyncio, sys, types
+from pathlib import Path
+
+# --- minimale Home-Assistant-Stubs -------------------------------------------------
+def mod(name, **attrs):
+    m = types.ModuleType(name); m.__dict__.update(attrs); sys.modules[name] = m; return m
+
+class ConfigEntry:
+    def __class_getitem__(cls, item): return cls
+class DUC:
+    def __class_getitem__(cls, item): return cls
+    def __init__(self, hass, logger, *, config_entry, name, update_interval):
+        self.hass, self.data = hass, None
+class Store:
+    def __init__(self, *a, **k): pass
+    async def async_load(self): return None
+    def async_delay_save(self, *a): pass
+mod("homeassistant"); mod("homeassistant.config_entries", ConfigEntry=ConfigEntry)
+import enum
+class Platform(str, enum.Enum):
+    SENSOR = "sensor"; BINARY_SENSOR = "binary_sensor"; SWITCH = "switch"; SELECT = "select"; NUMBER = "number"; TIME = "time"
+mod("homeassistant.const", STATE_UNAVAILABLE="unavailable", STATE_UNKNOWN="unknown", Platform=Platform)
+mod("homeassistant.core", HomeAssistant=object)
+mod("homeassistant.helpers"); mod("homeassistant.helpers.storage", Store=Store)
+mod("homeassistant.helpers.update_coordinator", DataUpdateCoordinator=DUC)
+import datetime
+mod("homeassistant.util"); mod("homeassistant.util.dt", now=lambda: datetime.datetime(2026, 12, 4, 12, 0, 0))
+
+pkg_dir = Path(__file__).resolve().parents[1] / "custom_components"
+sys.path.insert(0, str(pkg_dir))
+import importlib
+sys.modules["avocado_control"] = types.ModuleType("avocado_control")   # __init__ (Plattform-Setup) nicht laden
+sys.modules["avocado_control"].__path__ = [str(pkg_dir / "avocado_control")]
+coord = importlib.import_module("avocado_control.coordinator")
+
+async def fast_sleep(_): pass
+asyncio.sleep = fast_sleep
+
+EN = {"disabled": "Disabled", "inv_discharge_pv": "INV Discharge (PV Priority)", "inv_charge_pv": "INV Charge (PV Priority)",
+      "bat_discharge": "Battery Discharge", "bat_charge": "Battery Charge", "grid_discharge": "Grid Discharge",
+      "grid_charge": "Grid Charge", "inv_discharge_ac": "INV Discharge (AC First)", "inv_charge_ac": "INV Charge (AC First)"}
+
+class State:
+    def __init__(self, s): self.state = s
+class Services:
+    def __init__(self): self.calls = []
+    async def async_call(self, domain, service, data, blocking=False):
+        self.calls.append((domain, service, data.get("option", data.get("value"))))
+class Hass:
+    def __init__(self, grid, soc): self.services = Services(); self.states = self; self._s = {"sensor.grid": grid, "sensor.soc": soc}
+    def get(self, eid): return State(str(self._s[eid]))
+
+def make(grid=500, soc=50, roles=EN):
+    entry = types.SimpleNamespace(
+        data={"grid_power_entity": "sensor.grid", "soc_entity": "sensor.soc", "remote_mode_entity": "select.mode",
+              "remote_power_entity": "number.power", "remote_timeout_entity": "number.timeout",
+              **{f"option_{k}": v for k, v in roles.items()}}, options={}, entry_id="x")
+    c = coord.AvocadoCoordinator(Hass(grid, soc), entry)
+    c.enabled, c.dry_run = True, False
+    return c
+
+def run(c):
+    c.hass.services.calls.clear()
+    d = asyncio.run(c._async_update_data()); c.data = d
+    return d, list(c.hass.services.calls)
+
+# 1) Nulleinspeisung mit Standard-Rolle INV Discharge (PV Priority)
+c = make(); d, calls = run(c)
+assert calls[0] == ("select", "select_option", "INV Discharge (PV Priority)"), calls
+assert ("number", "set_value", 120) in calls and calls[-1][2] == 480, calls
+# 2) anderer Entlade-Modus
+c.settings.discharge_role = "bat_discharge"; d, calls = run(c)
+assert calls[0][2] == "Battery Discharge", calls
+c.settings.discharge_role = "inv_discharge_ac"; d, calls = run(c)
+assert calls[0][2] == "INV Discharge (AC First)", calls
+# 3) Netzladen mit Lade-Rolle
+c = make(soc=40); c.settings.grid_charge_on = True; c.settings.zero_export_on = False
+d, calls = run(c); assert calls[0][2] == "INV Charge (PV Priority)" and calls[-1][2] == 1000, calls
+c.settings.charge_role = "bat_charge"; d, calls = run(c); assert calls[0][2] == "Battery Charge", calls
+# 4) Manueller Modus: Netz laden (nur manuell erlaubt)
+c = make(); c.settings.manual_on = True; c.settings.manual_role = "grid_charge"; c.settings.manual_power_w = 500
+d, calls = run(c); assert calls[0][2] == "Grid Charge" and calls[-1][2] == 500 and "Manuell" in d.reason, calls
+c.settings.manual_role = "inv_charge_ac"; d, calls = run(c); assert calls[0][2] == "INV Charge (AC First)", calls
+# manuell 'Aus' gibt frei
+c.settings.manual_role = "disabled"; d, calls = run(c); assert calls[0][2] == "Disabled", calls
+# 5) gemeinsamer Leistungsmodus: Richtung im Vorzeichen
+sig = {"disabled": "Off", "inv_discharge_pv": "Power", "inv_charge_pv": "Power"}
+c = make(soc=40, roles=sig); c.settings.grid_charge_on = True
+d, calls = run(c); assert calls[-1][2] == -1000, calls
+# 6) Simulation schreibt nichts, zeigt aber den Modus
+c = make(); c.dry_run = True; d, calls = run(c)
+assert calls == [] and c.active_role == "inv_discharge_pv"
+# 7) Regler aus -> Freigabe
+c = make(); run(c); c.enabled = False; d, calls = run(c); assert calls[0][2] == "Disabled", calls
+# 8) nur Batterie-Modi zugeordnet: Standardrolle wird ersetzt, nicht fehlerhaft
+c = make(roles={"disabled": "Disabled", "bat_discharge": "Battery Discharge", "bat_charge": "Battery Charge"})
+d, calls = run(c); assert calls[0][2] == "Battery Discharge", calls
+# 9) kein passender Modus -> sauberer Leerlauf
+c = make(roles={"disabled": "Disabled", "grid_discharge": "Grid Discharge"}); d, calls = run(c)
+assert d.command == "idle" and "zugeordnet" in d.reason
+# 10) Max-SoC-Begrenzer: Netzladen wird gedeckelt, Hysterese
+c = make(soc=40); c.settings.grid_charge_on = True; c.settings.zero_export_on = False
+c.settings.max_soc_on, c.settings.max_soc, c.settings.grid_charge_target_soc = True, 70, 90
+d, calls = run(c); assert d.command == "charge", d
+c.hass._s["sensor.soc"] = 70; d, calls = run(c); assert d.command == "idle" and c.controller.max_blocked, d
+c.hass._s["sensor.soc"] = 68; d, calls = run(c); assert d.command == "idle", d      # Hysterese (3 %)
+c.hass._s["sensor.soc"] = 66; d, calls = run(c); assert d.command == "charge", d
+# 11) Max-SoC im manuellen Lademodus
+c = make(soc=80); c.settings.manual_on, c.settings.manual_role, c.settings.manual_power_w = True, "bat_charge", 600
+c.settings.max_soc_on, c.settings.max_soc = True, 80
+d, calls = run(c); assert d.command == "idle" and "Max-SoC" in d.reason and calls[0][2] == "Disabled", (d, calls)
+c.hass._s["sensor.soc"] = 78; d, calls = run(c); assert d.command == "idle", d       # Hysterese bleibt über Zyklen
+c.hass._s["sensor.soc"] = 76; d, calls = run(c); assert d.command == "charge" and calls[0][2] == "Battery Charge", (d, calls)
+# Max-SoC gilt nicht für Entladen
+c = make(soc=99, grid=500); c.settings.max_soc_on, c.settings.max_soc = True, 80
+d, calls = run(c); assert d.command == "discharge", d
+# 12) Max-SoC am Gerät setzen und wieder herstellen
+c = make(soc=50); c.conf["device_max_soc_entity"] = "number.devmax"; c.hass._s["number.devmax"] = 100
+c.settings.max_soc_on, c.settings.max_soc = True, 85
+d, calls = run(c); assert ("number", "set_value", 85.0) in calls, calls
+assert c._orig_max_soc == 100
+c.hass._s["number.devmax"] = 85
+d, calls = run(c); assert not any(x[2] == 85.0 for x in calls), calls              # kein Dauerschreiben
+c.settings.max_soc_on = False; d, calls = run(c); assert ("number", "set_value", 100.0) in calls, calls
+assert c._orig_max_soc is None
+print("Coordinator-Tests OK")

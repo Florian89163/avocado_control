@@ -1,0 +1,52 @@
+# Avocado 22 Pro Regler – Projektanleitung
+
+Custom Integration für Home Assistant (`custom_components/avocado_control`). Sie regelt den
+Avocado 22 Pro (= Solakon ONE / FoxESS MQ-2200). Die Solakon-ONE-Integration bleibt Datenquelle und
+Geräteschnittstelle (Modbus TCP); diese Integration schreibt nur deren Fernsteuer-Entitäten.
+Sprache: Deutsch (Oberfläche, README, Commit-Texte, Kommentare).
+
+## Funktionen
+Nulleinspeisung (PI-Regler), Netzladen bis Ziel-SoC, Winter-Modus (höhere Reserve, Nacht-Netzladen),
+Max-SoC-Begrenzer (inkl. optionalem Setzen des Geräte-Limits), manueller Modus, alle 9 Solakon-Modi
+zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
+
+## Aufbau
+- `controller.py` – reine Logik, keine HA-Importe. `Settings` (Dataclass, alle Schalter/Parameter),
+  `Controller.step(...)`. Hier gehört jede Regelungsänderung hin.
+- `coordinator.py` – liest Sensoren, ruft den Controller, schreibt in die Solakon-Entitäten,
+  Failsafe, Timeout-Refresh, Persistenz (Store), Geräte-Max-SoC-Sync.
+- `roles.py` – die 9 Modi (Rollen) und das Erraten der Optionsnamen.
+- `config_flow.py` – Einrichtung (2 Schritte) + Options-Flow. Modus-Zuordnung nachträglich nur durch
+  Löschen/Neuanlegen änderbar.
+- Plattformen: sensor, binary_sensor, switch, select, number, time. Entity-IDs fest: `<domain>.avocado_<key>`.
+- `dashboards/avocado_dashboard.yaml` – Lovelace-Raw-Dashboard (Entity-IDs mit dem Code abgleichen!).
+- `simulation/index.html` – eigenständige Browser-Simulation mit JS-Port des Controllers.
+  **Bei jeder Änderung an `controller.py` den JS-Port mitziehen** (bisher fehlt dort der Max-SoC-Begrenzer).
+
+## Tests (alle müssen grün sein)
+```
+python3 tests/sim.py
+python3 tests/roles_test.py
+python3 tests/coordinator_test.py   # HA-Stubs, prüft geschriebene Modi/Werte
+python3 tests/pi_tuning.py          # Tuning-Analyse (kein Pass/Fail)
+```
+Nächster Schritt: echte HA-Tests mit `pip install -r requirements_test.txt`
+(`pytest-homeassistant-custom-component`), z. B. Config-Flow, Entitäten, Options-Flow.
+Noch NIE gegen ein echtes Home Assistant gelaufen – Syntax per `py_compile` und Stub-Tests geprüft.
+
+## Sicherheitsregeln (nicht aufweichen)
+- Regler startet **aus** (`enabled=False`) und in **Simulation** (`dry_run=True`, rechnet, schreibt nichts).
+- Failsafe: fehlende Messwerte, Regler aus, Entladen der Integration → Fernsteuerung freigeben (Modus „Aus“).
+- Schreibreihenfolge: erst Modus + Timeout, dann Leistung. Timeout 30–3600 s (Standard 120 s), Refresh alle
+  Timeout/2. Timeout 0 würde das Gerät keine Befehle mehr annehmen lassen → nie schreiben.
+- Netz-Modi (Grid Charge/Discharge) brauchen einen Zähler am Gerät; Semantik ungeprüft → nur manuell.
+- Geräte-Max-SoC: Originalwert merken, bei Aus/Simulation/Entladen wiederherstellen, nur bei Änderung schreiben.
+- Regler: Geschwindigkeits-PI `du = Kp*(e-e_alt) + min(Ki*dt, 0.8)*e`, Fehler e = Netz − Ziel. Standard Kp 0,3 / Ki 0,08.
+
+## Ungeklärt (am echten Gerät prüfen)
+Gerätelatenz und PI-Tuning, Unterschied PV-Priorität vs. AC-zuerst, Verhalten beim Timeout-Ablauf,
+Semantik der Netz-Modi.
+
+## Konventionen
+Kleine, getestete Schritte; neue Parameter immer mit Schalter/Number, Dashboard-Eintrag, Übersetzung
+(`strings.json`, `translations/de.json`, `en.json`) und Test. Version in `manifest.json` hochzählen.
