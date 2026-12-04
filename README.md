@@ -7,7 +7,7 @@ zum Gerät; dieser Regler schreibt nur in deren Fernsteuer-Entitäten.
 ## Funktionen
 Jede Funktion hat einen eigenen Schalter (alle Entitäten legt die Integration selbst an, es sind keine
 manuellen Helfer wie input_boolean oder input_number nötig). Priorität pro Zyklus:
-Netzladen → Winter-Netzladen im Zeitfenster → Überschuss laden (AC) → Nulleinspeisung → Leerlauf.
+Netzladen → Winter-Netzladen im Zeitfenster → Überschuss laden (AC) → Nulleinspeisung (ggf. durch die PV-Reserve begrenzt) → Leerlauf.
 
 | Schalter | Wirkung |
 |---|---|
@@ -22,6 +22,7 @@ Netzladen → Winter-Netzladen im Zeitfenster → Überschuss laden (AC) → Nul
 | Wallbox nicht aus dem Akku laden | zieht die Wallbox-Leistung (optionaler Sensor, z. B. Webasto Next „Wirkleistung Gesamt“) vom Netzbezug ab, bevor die Entladung berechnet wird: der Akku versorgt nur das Haus, das Auto lädt aus Netz/PV. „Wallbox: erlaubter Akku-Anteil“ gibt dem Auto trotzdem bis zu so viel W aus dem Akku. Fällt der Wallbox-Sensor aus, regelt der Regler ohne Ausnahme weiter (Hinweis im Status) |
 | Überschuss laden (AC) | wird eingespeist (z. B. ein Hoymiles an der Solakon-Steckdose), lädt der Solakon im Modus „Wechselrichter laden“ den Überschuss per AC in den Akku: bis „Überschuss: max. Ladeleistung“ (Gerät 1200 W) und bis zum Lade-Softstop (sonst 100 %). Stellwert ohne PI aus der Ist-Leistung des Solakon (Ist + Ziel-Netzwert − Netz); solange das Gerät hochfährt (~34 W/s) wird nur gesenkt; unter der Mindestleistung (50 W) wird 0 geschrieben. Nur echte Einspeisung zählt (Wallbox wird nicht umgeleitet). Die Ist-Leistung („Leistung“ der Solakon-Integration) wird am Gerät automatisch gefunden. Verfahren nach der Integration „Solakon ONE Nulleinspeisung“ (AC-Laden) |
 | SoC-Reserve beachten | Entladung stoppt am Min-SoC (gilt auch für die Winter-Reserve) |
+| PV-Reserve (Akku schonen) | optional (Standard: aus): ist die SoC-Reserve erreicht, entlädt der Akku erst wieder voll, wenn er über „PV-Reserve: voll entladen ab SoC“ (Standard 60 %) geladen ist. Bis dahin gibt das Gerät in der Nulleinspeisung höchstens PV − „Ladereserve“ (Standard 50 W) ab: der Akku wird nicht entladen, der Rest der PV lädt ihn – kein Pendeln an der Untergrenze. Die PV-Leistung („PV Leistung“ der Solakon-Integration) wird am Gerät automatisch gefunden; ohne PV-Wert gibt der Schonbetrieb nichts ab. Der Entladezyklus übersteht Neustarts. Verfahren nach Zone 2 der Integration „Solakon ONE Nulleinspeisung“ |
 | Totband verwenden | kleine Abweichungen werden nicht nachgeregelt |
 | Änderungsbegrenzung pro Zyklus | begrenzt Sprünge der Sollleistung |
 | Fernsteuerung im Leerlauf freigeben | bei Bedarf 0 gibt der Regler das Gerät wieder frei |

@@ -7,6 +7,8 @@ Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Priorität pro 
   3. Überschuss laden (AC): bei Einspeisung den Überschuss (z. B. Hoymiles an der Steckdose) in den
      Akku laden – Stellwertrechnung auf Ist-Basis, kein PI (Verfahren der Solakon-Nulleinspeisung)
   4. Nulleinspeisung (PI-Regler); im Winter mit höherer SoC-Reserve und gedrosselter Entladung.
+     PV-Reserve (optional): nach Erreichen der SoC-Reserve entlädt der Akku erst wieder, wenn er über
+     die Zyklus-Schwelle geladen ist; bis dahin gibt das Gerät höchstens PV − Reserve ab.
      Optional wird die Wallbox-Leistung vorher aus dem Netzwert herausgerechnet (Akku lädt nicht ins Auto).
   5. sonst Leerlauf (Gerät läuft autonom)
 """
@@ -39,6 +41,7 @@ class Settings:
     idle_release_on: bool = True  # Fernsteuerung bei Leerlauf freigeben
     wallbox_exclude_on: bool = True  # Wallbox-Leistung aus dem Netzwert herausrechnen (Akku lädt nicht ins Auto)
     surplus_on: bool = False  # Überschuss (Einspeisung) per AC-Laden in den Akku
+    pv_reserve_on: bool = False  # PV-Reserve: unter der Zyklus-Schwelle nur PV weitergeben (Akku schonen)
     # --- Solakon-Modi je Funktion + manueller Modus ------------------------
     discharge_role: str = "inv_discharge_pv"  # Modus für die Nulleinspeisung
     charge_role: str = "inv_charge_pv"  # Modus für das Netzladen
@@ -58,6 +61,9 @@ class Settings:
     max_soc: float = 95.0  # Obergrenze fürs Laden (Netz/Winter/manuell, optional auch am Gerät)
     soc_hysteresis: float = 3.0
     wallbox_battery_w: float = 0.0  # so viel W darf der Akku trotzdem zur Wallbox beitragen
+    # --- PV-Reserve (Akku-Schonung) -----------------------------------------
+    pv_reserve_soc: float = 60.0  # ab diesem SoC wieder voll entladen (bis zur SoC-Reserve)
+    pv_reserve_w: float = 50.0  # so viel PV bleibt im Schonbetrieb für den Akku
     # --- Netzladen ---------------------------------------------------------
     max_charge_w: float = 1200.0
     grid_charge_power_w: float = 1000.0
@@ -116,6 +122,9 @@ def _clamp(v: float, lo: float, hi: float) -> float:
 
 class Controller:
     def __init__(self) -> None:
+        # Entladezyklus der PV-Reserve: True = voll entladen erlaubt, False = nur PV, None = unbekannt.
+        # Bewusst nicht in reset(): beschreibt den Akku, nicht den Regelkreis (wird persistiert).
+        self.pv_cycle: bool | None = None
         self.reset()
 
     def reset(self) -> None:
@@ -130,6 +139,23 @@ class Controller:
         self.surplus_active = False  # Überschuss-Lade-Session läuft
         self.surplus_full = False  # Ladeziel erreicht, Neustart erst unter Ziel − Hysterese
         self.surplus_headroom_w = 0.0  # so viel AC-Ladeleistung könnte der Akku noch zusätzlich aufnehmen
+        self.pv_reserve_limited = False  # Entladung gerade auf PV − Reserve begrenzt
+        self.pv_reserve_cap_w: float | None = None  # zuletzt gültige Obergrenze im Schonbetrieb
+
+    def update_pv_cycle(self, s: Settings, soc: float) -> bool:
+        """Entladezyklus nachführen; True = volle Entladung erlaubt.
+
+        Start bei SoC >= Zyklus-Schwelle, Ende an der SoC-Reserve. Dazwischen (und unbekannt nach dem
+        ersten Einschalten) Schonbetrieb. Wird auch bei abgeschalteter PV-Reserve mitgeführt.
+        """
+        min_soc = s.winter_min_soc if s.winter_on else s.min_soc
+        if soc >= s.pv_reserve_soc:
+            self.pv_cycle = True
+        elif soc <= min_soc:
+            self.pv_cycle = False
+        elif self.pv_cycle is None:
+            self.pv_cycle = False
+        return self.pv_cycle or not s.pv_reserve_on
 
     def update_max_soc(self, s: Settings, soc: float) -> bool:
         """Max-SoC-Sperre mit Hysterese aktualisieren; True = Laden gesperrt."""
@@ -172,9 +198,14 @@ class Controller:
         dt: float = 5.0,
         wallbox_w: float | None = None,
         actual_w: float | None = None,
+        pv_w: float | None = None,
     ) -> Decision:
-        """actual_w: Ist-Leistung des Solakon am Netzanschluss (+ Abgabe, − AC-Laden), für Überschuss laden."""
+        """actual_w: Ist-Leistung des Solakon am Netzanschluss (+ Abgabe, − AC-Laden), für Überschuss laden.
+        pv_w: PV-Leistung des Solakon (DC-Eingang), für die PV-Reserve."""
         self.update_max_soc(s, soc)
+        full_cycle = self.update_pv_cycle(s, soc)
+        self.pv_reserve_limited = False
+        self.pv_reserve_cap_w = None
         grid_raw = grid_w  # Überschuss laden zählt nur echte Einspeisung (ohne Wallbox-Abzug)
         # Wallbox ausnehmen: der Akku regelt nur auf den Bezug ohne Wallbox (abzüglich erlaubtem Akku-Anteil)
         self.wallbox_excluded_w = self.wallbox_share(s, wallbox_w)
@@ -209,6 +240,14 @@ class Controller:
         max_discharge = (
             min(s.max_discharge_w, s.winter_max_discharge_w) if s.winter_on else s.max_discharge_w
         )
+        if not full_cycle:
+            # Schonbetrieb: höchstens PV − Reserve abgeben, der Rest der PV lädt den Akku.
+            # Ohne PV-Wert nichts abgeben (sicher: Akku wird nicht entladen).
+            cap = max(0.0, pv_w - s.pv_reserve_w) if pv_w is not None else 0.0
+            self.pv_reserve_cap_w = round(cap, 1)
+            if cap < max_discharge:
+                max_discharge = cap
+                self.pv_reserve_limited = True
         return self._zero_export(s, grid_w, soc, min_soc, max_discharge, dt)
 
     # ------------------------------------------------------------------ Netzladen
@@ -326,10 +365,12 @@ class Controller:
         if self._cmd != DISCHARGE:
             if grid_w <= s.start_import_w:
                 return self._set(IDLE, 0.0, "Leerlauf – kein relevanter Netzbezug")
+            if max_discharge <= 0.0 and self.pv_reserve_limited:
+                return self._set(IDLE, 0.0, "PV-Reserve: keine PV übrig – Akku wird geschont")
             self._idle_count = 0
             self._prev_error = error
             return self._set(
-                DISCHARGE, _clamp(error, 0.0, max_discharge), "Nulleinspeisung gestartet"
+                DISCHARGE, _clamp(error, 0.0, max_discharge), self._reason("Nulleinspeisung gestartet")
             )
 
         # PI-Regler in Geschwindigkeitsform (stoßfrei, Anti-Windup durch Begrenzung des Sollwerts):
@@ -348,7 +389,12 @@ class Controller:
         if setpoint <= 0.0 and s.idle_release_on:
             self._idle_count += 1
             if self._idle_count >= s.idle_cycles:
-                return self._set(IDLE, 0.0, "Kein Bedarf – Fernsteuerung freigegeben")
+                return self._set(IDLE, 0.0, self._reason("Kein Bedarf – Fernsteuerung freigegeben"))
         else:
             self._idle_count = 0
-        return self._set(DISCHARGE, round(setpoint), "Nulleinspeisung (PI)")
+        return self._set(DISCHARGE, round(setpoint), self._reason("Nulleinspeisung (PI)"))
+
+    def _reason(self, text: str) -> str:
+        if self.pv_reserve_limited:
+            return f"{text} – PV-Reserve: max. {self.pv_reserve_cap_w:.0f} W (nur PV)"
+        return text

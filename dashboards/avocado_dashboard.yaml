@@ -182,6 +182,13 @@ views:
                 state: "on"
           - type: markdown
             text_only: true
+            content: <ha-alert alert-type="info">PV-Reserve – Akku wird geschont, das Gerät gibt nur PV ab.</ha-alert>
+            visibility:
+              - condition: state
+                entity: binary_sensor.avocado_pv_reserve_active
+                state: "on"
+          - type: markdown
+            text_only: true
             content: <ha-alert alert-type="info">Lade-Softstop erreicht – der Regler lädt nicht weiter.</ha-alert>
             visibility:
               - condition: state
@@ -440,6 +447,51 @@ views:
             name: Ladelimit am Gerät (aktuell)
             grid_options:
               columns: 12
+
+      # ---- PV-Reserve: nach der SoC-Reserve erst wieder voll entladen, wenn der Akku aufgeladen ist
+      - type: grid
+        cards:
+          - type: heading
+            heading: PV-Reserve
+            icon: mdi:solar-power
+          - type: tile
+            entity: switch.avocado_pv_reserve_on
+            name: PV-Reserve (Akku schonen)
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.avocado_pv_reserve_soc
+            name: Voll entladen ab
+            icon: mdi:battery-60
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_pv_reserve_w
+            name: Ladereserve
+            icon: mdi:battery-plus-variant
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: binary_sensor.avocado_pv_reserve_active
+            name: Begrenzt gerade
+            grid_options:
+              columns: 12
+          - type: markdown
+            text_only: true
+            content: >
+              Ist die SoC-Reserve erreicht, entlädt der Akku erst wieder voll, wenn er über „Voll entladen ab“
+              geladen ist. Bis dahin gibt das Gerät höchstens **PV − Ladereserve** ab – der Akku wird nicht
+              entladen, der Rest der PV lädt ihn. Entladezyklus aktuell:
+              **{{ state_attr('switch.avocado_pv_reserve_on', 'entladezyklus') or 'unbekannt' }}**.
 
       # ---- Wallbox
       - type: grid

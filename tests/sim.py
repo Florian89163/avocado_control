@@ -193,6 +193,50 @@ d, c, *_ = surplus_run(s4, 300, 900, 3, soc=40)
 assert d.reason.startswith("Netzladen") and not c.surplus_active, d
 print("Überschuss laden OK")
 
+# 7d) PV-Reserve: nach der SoC-Reserve nur PV − Reserve abgeben, bis der Akku über die Zyklus-Schwelle lädt
+def pv_run(s, house, pv, cycles, soc, c=None):
+    """Haus zieht `house`, Solakon gibt den Sollwert ab (sofort umgesetzt)."""
+    c = c or Controller()
+    d = None
+    out = 0.0
+    for _ in range(cycles):
+        grid = house - out
+        d = c.step(s, grid, soc, time(12, 0), 5.0, pv_w=pv)
+        out = d.power_w if d.command == DISCHARGE else 0.0
+    return d, c
+
+s = Settings(); s.pv_reserve_on = True; s.pv_reserve_soc = 60; s.pv_reserve_w = 50; s.min_soc = 10
+# Unbekannter Zyklus mitten im Band -> Schonbetrieb: höchstens PV − Reserve
+d, c = pv_run(s, 600, 400, 60, soc=40)
+assert c.pv_cycle is False and c.pv_reserve_limited, d
+assert d.command == DISCHARGE and d.power_w <= 350 and d.power_w >= 340, d
+assert "PV-Reserve" in d.reason, d
+# Über der Schwelle: voller Zyklus, PI regelt den ganzen Bedarf
+d, c = pv_run(s, 600, 400, 60, soc=60, c=c)
+assert c.pv_cycle is True and not c.pv_reserve_limited, d
+assert abs(d.power_w - (600 - s.target_grid_w)) <= 20, d
+# Zyklus läuft bis zur SoC-Reserve weiter (kein Schonbetrieb bei 30 %)
+d, c = pv_run(s, 600, 400, 30, soc=30, c=c)
+assert c.pv_cycle is True and d.power_w > 400, d
+# SoC-Reserve beendet den Zyklus; danach Schonbetrieb, auch nachdem die Reserve-Hysterese frei ist
+d, c = pv_run(s, 600, 400, 3, soc=10, c=c)
+assert c.pv_cycle is False and d.command == IDLE, d
+d, c = pv_run(s, 600, 400, 60, soc=20, c=c)
+assert c.pv_reserve_limited and d.power_w <= 350, d
+# Nachts (keine PV) und ohne PV-Wert: keine Entladung
+d, c = pv_run(s, 600, 0, 20, soc=20, c=c)
+assert d.power_w == 0, d
+d, c2 = pv_run(s, 600, None, 5, soc=40)
+assert d.command == IDLE and c2.pv_reserve_limited, d
+# PV-Reserve aus: Zyklus wird mitgeführt, begrenzt aber nicht
+s2 = Settings(); s2.pv_reserve_soc = 60
+d, c = pv_run(s2, 600, 400, 60, soc=40)
+assert c.pv_cycle is False and not c.pv_reserve_limited and d.power_w > 500, d
+# Zyklus übersteht reset() (Regler aus/an)
+c.pv_cycle = True; c.reset()
+assert c.pv_cycle is True
+print("PV-Reserve OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

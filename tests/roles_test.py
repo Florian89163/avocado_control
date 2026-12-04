@@ -47,4 +47,9 @@ assert r.pick_actual_power_entity(SENS) == "sensor.solakon_one_leistung"
 assert r.pick_actual_power_entity([("sensor.x", "Power", "power")]) == "sensor.x"
 assert r.pick_actual_power_entity([c for c in SENS if c[1] != "Leistung"]) is None
 assert r.pick_actual_power_entity(SENS + [("sensor.y", "Leistung", "power")]) is None   # mehrdeutig
+# PV-Leistung (für die PV-Reserve) automatisch finden – keine String-Leistungen
+assert r.pick_pv_power_entity(SENS) == "sensor.solakon_one_pv_leistung"
+assert r.pick_pv_power_entity([c for c in SENS if c[1] != "PV Leistung"]) is None
+assert r.pick_pv_power_entity(SENS + [("sensor.z", "PV Power", "power")]) is None   # mehrdeutig
+assert r.pick_pv_power_entity([("sensor.p", "PV Leistung", None)]) is None   # keine Leistungs-Klasse
 print("Rollen-Zuordnung OK")

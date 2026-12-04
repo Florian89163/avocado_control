@@ -118,3 +118,20 @@ def pick_actual_power_entity(candidates: list[tuple[str, str | None, str | None]
         if dclass == "power" and (name or "").strip().lower() in _ACTUAL_NAMES
     ]
     return hits[0] if len(hits) == 1 else None
+
+
+_PV_NAMES = {"pv leistung", "pv-leistung", "pv power", "pv input power", "solarleistung", "solar power"}
+
+
+def pick_pv_power_entity(candidates: list[tuple[str, str | None, str | None]]) -> str | None:
+    """Wählt aus den Sensoren des Solakon-Geräts die gesamte PV-Leistung (DC-Eingang).
+
+    candidates wie bei pick_actual_power_entity. Nur Leistungssensoren mit Originalname "PV Leistung"
+    (o. ä.) – keine String-Leistungen. Mehrdeutig -> None.
+    """
+    hits = [
+        eid
+        for eid, name, dclass in candidates
+        if dclass == "power" and (name or "").strip().lower() in _PV_NAMES
+    ]
+    return hits[0] if len(hits) == 1 else None

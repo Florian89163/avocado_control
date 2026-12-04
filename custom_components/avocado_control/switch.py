@@ -27,6 +27,7 @@ SWITCHES = (
     ("s", "idle_release_on", "Fernsteuerung im Leerlauf freigeben", "mdi:hand-back-left"),
     ("s", "wallbox_exclude_on", "Wallbox nicht aus dem Akku laden", "mdi:car-electric"),
     ("s", "surplus_on", "Überschuss laden (AC)", "mdi:solar-power-variant"),
+    ("s", "pv_reserve_on", "PV-Reserve (Akku schonen)", "mdi:solar-power"),
 )
 
 
@@ -61,6 +62,14 @@ class AvocadoSwitch(AvocadoEntity, SwitchEntity):
                 "ist_leistung_entitaet": c.actual_entity,
                 "automatisch_erkannt": c.actual_auto,
                 "ist_leistung_w": c.actual_w,
+            }
+        if self._key == "pv_reserve_on":
+            cycle = c.controller.pv_cycle
+            return {
+                "pv_entitaet": c.pv_entity,
+                "automatisch_erkannt": c.pv_auto,
+                "pv_leistung_w": c.pv_w,
+                "entladezyklus": None if cycle is None else ("voll" if cycle else "nur PV"),
             }
         if self._key != "max_soc_device_on":
             return None

@@ -166,4 +166,15 @@ assert c.controller.surplus_active and c.actual_w == 0
 c = make(grid=-600, soc=50); assert c.actual_entity is None
 c.settings.surplus_on = True; d, calls = run(c)
 assert d.command == "idle" and "Ist-Leistung fehlt" in d.reason, d
+# 18) PV-Reserve: PV-Sensor aus dem Options-Flow deckelt die Entladung, Zyklus wird gespeichert
+c = make(grid=600, soc=40, extra={"pv_power_entity": "sensor.pv"}); c.hass._s["sensor.pv"] = 300
+c.settings.pv_reserve_on, c.settings.pv_reserve_soc, c.settings.pv_reserve_w = True, 60, 50
+d, calls = run(c)
+assert d.command == "discharge" and d.power_w == 250 and calls[-1][2] == 250, (d, calls)
+assert c.controller.pv_cycle is False and c._data_to_save()["pv_cycle"] is False
+c.hass._s["sensor.pv"] = "unavailable"; d, calls = run(c)
+assert d.power_w == 0 and "PV-Leistung fehlt" in d.reason, d
+c.hass._s["sensor.soc"] = 65; d, calls = run(c)
+assert c.controller.pv_cycle is True and not c.controller.pv_reserve_limited, d
+c = make(grid=600, soc=40, extra={"pv_power_entity": ""}); assert c.pv_entity is None
 print("Coordinator-Tests OK")

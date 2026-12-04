@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_ACTUAL_POWER,
+    CONF_PV_POWER,
     CONF_GRID,
     CONF_INTERVAL,
     CONF_MAX_SOC_NUMBER,
@@ -33,7 +34,7 @@ from .const import (
     STORE_VERSION,
 )
 from .controller import CHARGE, DISCHARGE, IDLE, Controller, Decision, Settings
-from .roles import ROLE_LIST, ROLES, pick_actual_power_entity, pick_max_soc_entity
+from .roles import ROLE_LIST, ROLES, pick_actual_power_entity, pick_max_soc_entity, pick_pv_power_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,6 +76,11 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.actual_entity: str | None = self.conf.get(CONF_ACTUAL_POWER) or None
         self.actual_auto = False
         self.actual_w: float | None = None
+        # PV-Leistung des Solakon (für die PV-Reserve): Options-Flow, sonst automatisch am Gerät gesucht
+        self.pv_entity: str | None = self.conf.get(CONF_PV_POWER) or None
+        self.pv_auto = False
+        self.pv_w: float | None = None
+        self._saved_pv_cycle: bool | None = None
         self._cycle = 0
         self._orig_max_soc: float | None = None  # Gerätewert vor unserem Eingriff
         # Ladelimit am Solakon: im Options-Flow fest gewählt, sonst in async_load automatisch gesucht
@@ -139,21 +145,27 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             candidates.append((ent.entity_id, text, unit))
         return pick_max_soc_entity(candidates)
 
-    def _detect_actual_power(self) -> str | None:
-        """Ist-Leistung (Solakon: 'Leistung') am selben Gerät wie der Fernsteuer-Modus suchen."""
+    def _device_sensors(self) -> list[tuple[str, str | None, str | None]]:
+        """Sensoren am selben Gerät wie der Fernsteuer-Modus: (entity_id, Originalname, device_class)."""
         from homeassistant.helpers import entity_registry as er
 
         reg = er.async_get(self.hass)
         select = reg.async_get(self.conf[CONF_MODE_SELECT])
         if select is None or select.device_id is None:
-            return None
-        return pick_actual_power_entity(
-            [
-                (ent.entity_id, ent.original_name, ent.original_device_class)
-                for ent in er.async_entries_for_device(reg, select.device_id)
-                if ent.domain == "sensor"
-            ]
-        )
+            return []
+        return [
+            (ent.entity_id, ent.original_name, ent.original_device_class)
+            for ent in er.async_entries_for_device(reg, select.device_id)
+            if ent.domain == "sensor"
+        ]
+
+    def _detect_actual_power(self) -> str | None:
+        """Ist-Leistung (Solakon: "Leistung") am Gerät suchen."""
+        return pick_actual_power_entity(self._device_sensors())
+
+    def _detect_pv_power(self) -> str | None:
+        """PV-Leistung (Solakon: "PV Leistung") am Gerät suchen."""
+        return pick_pv_power_entity(self._device_sensors())
 
     async def async_load(self) -> None:
         if self.actual_entity is None:
@@ -164,6 +176,14 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             self.actual_auto = self.actual_entity is not None
             if self.actual_auto:
                 _LOGGER.info("Ist-Leistung automatisch erkannt: %s", self.actual_entity)
+        if self.pv_entity is None:
+            try:
+                self.pv_entity = self._detect_pv_power()
+            except Exception:  # noqa: BLE001 – Erkennung ist optional
+                _LOGGER.debug("PV-Leistung des Geräts nicht automatisch gefunden", exc_info=True)
+            self.pv_auto = self.pv_entity is not None
+            if self.pv_auto:
+                _LOGGER.info("PV-Leistung automatisch erkannt: %s", self.pv_entity)
         if self.device_max_soc_entity is None:
             try:
                 self.device_max_soc_entity = self._detect_device_max_soc()
@@ -179,6 +199,8 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.enabled = data.get("enabled", self.enabled)
         self.dry_run = data.get("dry_run", self.dry_run)
         self._orig_max_soc = data.get("orig_max_soc")
+        self.controller.pv_cycle = data.get("pv_cycle")
+        self._saved_pv_cycle = self.controller.pv_cycle
 
     def _data_to_save(self) -> dict[str, Any]:
         return {
@@ -186,6 +208,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             "enabled": self.enabled,
             "dry_run": self.dry_run,
             "orig_max_soc": self._orig_max_soc,
+            "pv_cycle": self.controller.pv_cycle,
         }
 
     def async_save(self) -> None:
@@ -255,6 +278,8 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.wallbox_w = wallbox
         actual = self._read_power_w(self.actual_entity) if self.actual_entity else None
         self.actual_w = actual
+        pv = self._read_power_w(self.pv_entity) if self.pv_entity else None
+        self.pv_w = pv
         if grid is not None:
             self.grid_w = grid
             excluded = self.controller.wallbox_share(self.settings, wallbox)
@@ -300,8 +325,12 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self._last_run = now_m
         dt = max(0.5, min(dt, 3.0 * self.interval))
         decision = self.controller.step(
-            s, grid, soc, dt_util.now().time().replace(microsecond=0), dt, wallbox_w=wallbox, actual_w=actual
+            s, grid, soc, dt_util.now().time().replace(microsecond=0), dt, wallbox_w=wallbox, actual_w=actual,
+            pv_w=pv,
         )
+        if self.controller.pv_cycle != self._saved_pv_cycle:
+            self._saved_pv_cycle = self.controller.pv_cycle  # Entladezyklus übersteht Neustarts
+            self.async_save()
         if self.wallbox_entity and wallbox is None and s.wallbox_exclude_on:
             # Kein Failsafe: ohne Wallbox-Wert regelt der Regler wie ohne Wallbox-Ausnahme weiter
             decision = dataclasses.replace(
@@ -311,6 +340,11 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             # Ohne Ist-Leistung kein Überschussladen (Stellwertrechnung braucht sie); Rest läuft normal
             decision = dataclasses.replace(
                 decision, reason=f"{decision.reason} (Ist-Leistung fehlt – kein Überschussladen)"
+            )
+        if self.controller.pv_reserve_limited and pv is None:
+            # Kein Failsafe nötig: ohne PV-Wert gibt der Schonbetrieb einfach nichts ab
+            decision = dataclasses.replace(
+                decision, reason=f"{decision.reason} (PV-Leistung fehlt – keine Entladung)"
             )
 
         role: str | None = None
