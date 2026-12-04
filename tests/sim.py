@@ -103,6 +103,36 @@ s = Settings(); s.winter_on = True; s.winter_grid_charge_on = False; c = Control
 d = c.step(s, 500, 40, time(2, 0)); assert d.command != CHARGE       # Winter ohne Zeitfenster-Netzladen
 print("Funktionsschalter OK")
 
+# 7b) Wallbox ausnehmen: Akku deckt nur das Haus, nicht das Auto
+def wallbox_run(s, house, wallbox, cycles=120):
+    c, p = Controller(), Plant(50)
+    d = None
+    for _ in range(cycles):
+        grid = house + (wallbox or 0) + p.flow    # Entladen (flow < 0) senkt den Bezug
+        d = c.step(s, grid, p.soc, time(12, 0), 5, wallbox_w=wallbox)
+        p.apply(d, 5)
+    return d, c
+
+s = Settings(); s.max_discharge_w = 1200
+d, c = wallbox_run(s, 400, 4000)
+assert d.command == DISCHARGE and abs(d.power_w - 380) <= 20, d    # nur Haus minus Ziel-Netzbezug
+assert c.wallbox_excluded_w == 4000
+s.wallbox_exclude_on = False
+d, c = wallbox_run(s, 400, 4000)
+assert d.power_w == 1200 and c.wallbox_excluded_w == 0, d           # Schalter aus: Akku lädt ins Auto
+s = Settings(); s.max_discharge_w = 1200; s.wallbox_battery_w = 500
+d, _ = wallbox_run(s, 400, 4000)
+assert abs(d.power_w - 880) <= 20, d                                # erlaubter Akku-Anteil 500 W
+s = Settings(); s.max_discharge_w = 1200; s.wallbox_battery_w = 5000
+d, _ = wallbox_run(s, 400, 4000)
+assert d.power_w == 1200, d                                         # Anteil > Wallbox: wie ohne Ausnahme
+s = Settings()
+d, c = wallbox_run(s, 400, None)
+assert abs(d.power_w - 380) <= 20 and c.wallbox_excluded_w == 0, d  # Sensor fehlt: Haus ohne Wallbox-Last
+d, _ = wallbox_run(Settings(), -2500, 2300)                         # PV-Überschuss lädt das Auto
+assert d.command == IDLE, d                                         # Akku gibt nichts ab
+print("Wallbox OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

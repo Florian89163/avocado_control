@@ -19,6 +19,7 @@ from .const import (
     CONF_SOC,
     CONF_TIMEOUT,
     CONF_TIMEOUT_NUMBER,
+    CONF_WALLBOX,
     DEFAULT_INTERVAL,
     DEFAULT_TIMEOUT,
     DOMAIN,
@@ -54,6 +55,7 @@ class AvocadoConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_MODE_SELECT): _entity("select"),
                 vol.Required(CONF_POWER_NUMBER): _entity("number"),
                 vol.Optional(CONF_TIMEOUT_NUMBER): _entity("number"),
+                vol.Optional(CONF_WALLBOX): _entity("sensor", "power"),
                 # Das Ladelimit des Geräts wird automatisch gesucht (Options-Flow: Überschreibung)
             }
         )
@@ -98,10 +100,12 @@ class AvocadoConfigFlow(ConfigFlow, domain=DOMAIN):
 class AvocadoOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            data = {k: int(v) for k, v in user_input.items() if k != CONF_MAX_SOC_NUMBER}
+            entity_keys = (CONF_MAX_SOC_NUMBER, CONF_WALLBOX)
+            data = {k: int(v) for k, v in user_input.items() if k not in entity_keys}
             # Immer speichern: leer ("") = automatisch erkennen. Überschreibt auch einen Wert aus
             # älteren Versionen, in denen das Feld noch in der Einrichtung stand.
             data[CONF_MAX_SOC_NUMBER] = user_input.get(CONF_MAX_SOC_NUMBER) or ""
+            data[CONF_WALLBOX] = user_input.get(CONF_WALLBOX) or ""  # leer = keine Wallbox
             return self.async_create_entry(data=data)
         opts = self.config_entry.options
         schema = vol.Schema(
@@ -133,6 +137,15 @@ class AvocadoOptionsFlow(OptionsFlow):
                         or None
                     },
                 ): _entity("number"),
+                vol.Optional(
+                    CONF_WALLBOX,
+                    description={"suggested_value": self._current(CONF_WALLBOX)},
+                ): _entity("sensor", "power"),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+    def _current(self, key: str) -> str | None:
+        """Aktueller Wert: Options-Flow (auch "" = bewusst geleert) vor Einrichtungsdaten."""
+        opts = self.config_entry.options
+        return (opts[key] if key in opts else self.config_entry.data.get(key)) or None

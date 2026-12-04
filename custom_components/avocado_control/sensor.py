@@ -16,7 +16,16 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: AvocadoConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     c = entry.runtime_data
-    async_add_entities([SetpointSensor(c), StatusSensor(c), ErrorSensor(c), CommandSensor(c), ActiveModeSensor(c)])
+    async_add_entities(
+        [
+            SetpointSensor(c),
+            StatusSensor(c),
+            ErrorSensor(c),
+            CommandSensor(c),
+            ActiveModeSensor(c),
+            WallboxExcludedSensor(c),
+        ]
+    )
 
 
 class SetpointSensor(AvocadoEntity, SensorEntity):
@@ -113,3 +122,31 @@ class ActiveModeSensor(AvocadoEntity, SensorEntity):
             "solakon_option": self.coordinator.role_options.get(role) if role else None,
             "simulation": self.coordinator.dry_run,
         }
+
+
+class WallboxExcludedSensor(AvocadoEntity, SensorEntity):
+    """Wallbox-Leistung, die der Regler gerade aus dem Netzbezug herausrechnet (nicht aus dem Akku)."""
+
+    _domain = "sensor"
+    _attr_name = "Wallbox ausgenommen"
+    _attr_icon = "mdi:car-electric"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "wallbox_excluded")
+
+    @property
+    def native_value(self) -> float | None:
+        c = self.coordinator
+        if not c.wallbox_entity:
+            return None
+        if not c.enabled or c.settings.manual_on:
+            return 0.0
+        return round(c.controller.wallbox_share(c.settings, c.wallbox_w), 1)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        c = self.coordinator
+        return {"wallbox_entitaet": c.wallbox_entity, "wallbox_leistung_w": c.wallbox_w}

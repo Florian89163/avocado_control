@@ -15,7 +15,7 @@
 #   sensor.NETZLEISTUNG                  Netzleistung in W (+ Bezug / − Einspeisung)
 #   sensor.HAUSVERBRAUCH                 Hausverbrauch in W
 #   sensor.PV_LEISTUNG                   PV-Leistung in W (gesamt)
-#   sensor.WALLBOX_LEISTUNG              Wallbox-Leistung in W (oder ein anderer großer Verbraucher)
+#   sensor.WALLBOX_LEISTUNG              Wallbox-Leistung in W (derselbe Sensor wie in der Integration unter „Wallbox-Leistung“)
 #   sensor.BATTERIE_SOC                  Solakon: Batterie-Ladestand
 #   sensor.BATTERIE_LEISTUNG             Solakon: Batterieleistung (+ entladen / − laden)
 #   sensor.BATTERIE_STROM                Solakon: Batteriestrom
@@ -161,6 +161,16 @@ views:
               - condition: state
                 entity: sensor.avocado_command
                 state: discharge
+              - condition: state
+                entity: switch.avocado_wallbox_exclude_on
+                state: "off"
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="success">Wallbox ausgenommen ({{ states('sensor.avocado_wallbox_excluded') | int(0) }} W) – der Akku versorgt nur das Haus.</ha-alert>
+            visibility:
+              - condition: numeric_state
+                entity: sensor.avocado_wallbox_excluded
+                above: 50
           - type: markdown
             text_only: true
             content: <ha-alert alert-type="info">SoC-Reserve erreicht – keine Entladung.</ha-alert>
@@ -366,6 +376,45 @@ views:
             name: Ladelimit am Gerät (aktuell)
             grid_options:
               columns: 12
+
+      # ---- Wallbox
+      - type: grid
+        cards:
+          - type: heading
+            heading: Wallbox
+            icon: mdi:car-electric
+          - type: tile
+            entity: switch.avocado_wallbox_exclude_on
+            name: Nicht aus dem Akku laden
+            features_position: inline
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: sensor.WALLBOX_LEISTUNG
+            name: Wallbox lädt
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.avocado_wallbox_excluded
+            name: Ausgenommen
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_wallbox_battery_w
+            name: Akku darf trotzdem beitragen
+            icon: mdi:battery-arrow-down-outline
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: markdown
+            text_only: true
+            content: >
+              An: Der Regler zieht die Wallbox vom Netzbezug ab, der Akku deckt nur das Haus. Mit dem Schieber
+              darfst du dem Auto trotzdem bis zu so viel Watt aus dem Akku geben. Aus: Der Akku hilft beim Laden voll mit.
 
       # ---- Netzladen
       - type: grid

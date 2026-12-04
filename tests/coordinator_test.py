@@ -147,4 +147,13 @@ d, calls = run(c); assert not any(x[2] == 85.0 for x in calls) and c._orig_max_s
 c.settings.max_soc_device_on = True; d, calls = run(c); assert ("number", "set_value", 85.0) in calls, calls
 c.hass._s["number.devmax"] = 85
 c.settings.max_soc_device_on = False; d, calls = run(c); assert ("number", "set_value", 100.0) in calls, calls
+# 16) Wallbox: Leistung wird ausgenommen, Regelabweichung ohne Wallbox, fehlender Sensor ist kein Failsafe
+c = make(grid=4400, soc=50, extra={"wallbox_power_entity": "sensor.wb"}); c.hass._s["sensor.wb"] = 4000
+d, calls = run(c)
+assert d.command == "discharge" and d.power_w == 380 and calls[-1][2] == 380, (d, calls)
+assert c.error_w == 380 and c.wallbox_w == 4000, c.error_w
+c.hass._s["sensor.wb"] = "unavailable"; d, calls = run(c)
+assert d.command == "discharge" and "Wallbox-Sensor nicht verfügbar" in d.reason, d
+c = make(grid=4400, soc=50, extra={"wallbox_power_entity": ""}); assert c.wallbox_entity is None
+d, calls = run(c); assert d.power_w == 800, d                        # ohne Wallbox-Sensor wie bisher
 print("Coordinator-Tests OK")

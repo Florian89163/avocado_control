@@ -38,6 +38,7 @@ SPECS = (
     Spec("min_soc", "Min. SoC (Entladen)", 5, 50, 1, PERCENTAGE),
     Spec("max_soc", "Softstop: Max. SoC (Laden)", 50, 100, 1, PERCENTAGE),
     Spec("soc_hysteresis", "SoC-Hysterese", 1, 10, 1, PERCENTAGE),
+    Spec("wallbox_battery_w", "Wallbox: erlaubter Akku-Anteil", 0, 1200, 10, W),
     # Netzladen
     Spec("grid_charge_target_soc", "Netzladen: Ziel-SoC", 10, 100, 1, PERCENTAGE),
     Spec("grid_charge_power_w", "Netzladen: Ladeleistung", 50, 2200, 10, W),

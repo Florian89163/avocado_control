@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 from datetime import timedelta
 from time import monotonic
@@ -24,6 +25,7 @@ from .const import (
     CONF_SOC,
     CONF_TIMEOUT,
     CONF_TIMEOUT_NUMBER,
+    CONF_WALLBOX,
     DEFAULT_INTERVAL,
     DEFAULT_TIMEOUT,
     DOMAIN,
@@ -65,6 +67,9 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.active_role: str | None = None
         self.grid_w: float | None = None
         self.error_w: float | None = None
+        # Wallbox: im Options-Flow gewählt ("" = keine); None-Wert = Sensor gerade nicht lesbar
+        self.wallbox_entity: str | None = self.conf.get(CONF_WALLBOX) or None
+        self.wallbox_w: float | None = None
         self._cycle = 0
         self._orig_max_soc: float | None = None  # Gerätewert vor unserem Eingriff
         # Ladelimit am Solakon: im Options-Flow fest gewählt, sonst in async_load automatisch gesucht
@@ -167,6 +172,15 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         except ValueError:
             return None
 
+    def _read_power_w(self, entity_id: str) -> float | None:
+        """Leistung in W lesen (Sensoren in kW werden umgerechnet)."""
+        value = self._read(entity_id)
+        state = self.hass.states.get(entity_id)
+        unit = getattr(state, "attributes", {}).get("unit_of_measurement") if state else None
+        if value is not None and unit == "kW":
+            value *= 1000.0
+        return value
+
     async def _async_sync_device_max_soc(self) -> None:
         """Max-SoC am Solakon setzen (begrenzt auch das PV-Laden) und danach wiederherstellen."""
         entity = self.device_max_soc_entity
@@ -208,9 +222,12 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
 
         grid = self._read(self.conf[CONF_GRID])
         soc = self._read(self.conf[CONF_SOC])
+        wallbox = self._read_power_w(self.wallbox_entity) if self.wallbox_entity else None
+        self.wallbox_w = wallbox
         if grid is not None:
             self.grid_w = grid
-            self.error_w = round(grid - self.settings.target_grid_w, 1)
+            excluded = self.controller.wallbox_share(self.settings, wallbox)
+            self.error_w = round(grid - excluded - self.settings.target_grid_w, 1)
 
         s = self.settings
 
@@ -252,8 +269,13 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self._last_run = now_m
         dt = max(0.5, min(dt, 3.0 * self.interval))
         decision = self.controller.step(
-            s, grid, soc, dt_util.now().time().replace(microsecond=0), dt
+            s, grid, soc, dt_util.now().time().replace(microsecond=0), dt, wallbox_w=wallbox
         )
+        if self.wallbox_entity and wallbox is None and s.wallbox_exclude_on:
+            # Kein Failsafe: ohne Wallbox-Wert regelt der Regler wie ohne Wallbox-Ausnahme weiter
+            decision = dataclasses.replace(
+                decision, reason=f"{decision.reason} (Wallbox-Sensor nicht verfügbar)"
+            )
 
         role: str | None = None
         if decision.command == DISCHARGE:

@@ -7,7 +7,8 @@ Sprache: Deutsch (Oberfläche, README, Commit-Texte, Kommentare).
 
 ## Funktionen
 Nulleinspeisung (PI-Regler), Netzladen bis Ziel-SoC, Winter-Modus (höhere Reserve, Nacht-Netzladen),
-Lade-Softstop/Max-SoC (Integration stoppt ihr eigenes Laden; optional auch als Geräte-Limit, Standard aus), manueller Modus, alle 9 Solakon-Modi
+Lade-Softstop/Max-SoC (Integration stoppt ihr eigenes Laden; optional auch als Geräte-Limit, Standard aus),
+Wallbox-Ausnahme (optionaler Wallbox-Sensor wird vom Netzbezug abgezogen, erlaubter Akku-Anteil), manueller Modus, alle 9 Solakon-Modi
 zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
 
 ## Aufbau
@@ -26,7 +27,7 @@ zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv,
   Gerät des Fernsteuer-Selects gesucht (`roles.pick_max_soc_entity`), Options-Flow überschreibt. Schalter
   `max_soc_device_on`.
 - `simulation/index.html` – eigenständige Browser-Simulation mit JS-Port des Controllers.
-  **Bei jeder Änderung an `controller.py` den JS-Port mitziehen** (bisher fehlt dort der Max-SoC-Begrenzer).
+  **Bei jeder Änderung an `controller.py` den JS-Port mitziehen** (bisher fehlt dort der Max-SoC-Begrenzer; Wallbox-Ausnahme ist portiert).
 
 ## Tests (alle müssen grün sein)
 ```

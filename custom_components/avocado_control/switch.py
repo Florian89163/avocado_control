@@ -25,6 +25,7 @@ SWITCHES = (
     ("s", "deadband_on", "Totband verwenden", "mdi:arrow-collapse-horizontal"),
     ("s", "rate_limit_on", "Änderungsbegrenzung pro Zyklus", "mdi:speedometer-slow"),
     ("s", "idle_release_on", "Fernsteuerung im Leerlauf freigeben", "mdi:hand-back-left"),
+    ("s", "wallbox_exclude_on", "Wallbox nicht aus dem Akku laden", "mdi:car-electric"),
 )
 
 
@@ -51,9 +52,11 @@ class AvocadoSwitch(AvocadoEntity, SwitchEntity):
 
     @property
     def extra_state_attributes(self) -> dict | None:
+        c = self.coordinator
+        if self._key == "wallbox_exclude_on":
+            return {"wallbox_entitaet": c.wallbox_entity, "wallbox_leistung_w": c.wallbox_w}
         if self._key != "max_soc_device_on":
             return None
-        c = self.coordinator
         return {
             "geraete_entitaet": c.device_max_soc_entity,
             "automatisch_erkannt": c.device_max_soc_auto,

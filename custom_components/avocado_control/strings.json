@@ -3,13 +3,14 @@
     "step": {
       "user": {
         "title": "Avocado 22 Pro Regler",
-        "description": "Wähle die Entitäten der Solakon-ONE-Integration und deinen Netzleistungs-Sensor (positiv = Netzbezug, negativ = Einspeisung).",
+        "description": "Wähle die Entitäten der Solakon-ONE-Integration und deinen Netzleistungs-Sensor (positiv = Netzbezug, negativ = Einspeisung). Optional: Leistungssensor der Wallbox – deren Verbrauch wird dann nicht aus dem Akku gedeckt.",
         "data": {
           "grid_power_entity": "Netzleistung (W, + = Bezug)",
           "soc_entity": "Batterie-SoC",
           "remote_mode_entity": "Fernsteuer-Modus (select)",
           "remote_power_entity": "Fernsteuer-Leistung (number)",
-          "remote_timeout_entity": "Fernsteuer-Timeout (number, optional)"
+          "remote_timeout_entity": "Fernsteuer-Timeout (number, optional)",
+          "wallbox_power_entity": "Wallbox-Leistung (W, optional)"
         }
       },
       "modes": {
@@ -43,10 +44,12 @@
         "data": {
           "interval": "Regelintervall (s)",
           "timeout": "Fernsteuer-Timeout (s)",
-          "device_max_soc_entity": "Geräte-Ladelimit (leer = automatisch erkennen)"
+          "device_max_soc_entity": "Geräte-Ladelimit (leer = automatisch erkennen)",
+          "wallbox_power_entity": "Wallbox-Leistung (leer = keine Wallbox)"
         },
         "data_description": {
-          "device_max_soc_entity": "Nur für den Lade-Softstop mit eingeschaltetem Schalter „Softstop zusätzlich als Geräte-Ladelimit“: Damit er auch das PV-Laden deckelt, setzt der Regler dieses Ladelimit am Solakon (z. B. „Maximaler Ladestand“) und stellt den alten Wert beim Ausschalten wieder her. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden."
+          "device_max_soc_entity": "Nur für den Lade-Softstop mit eingeschaltetem Schalter „Softstop zusätzlich als Geräte-Ladelimit“: Damit er auch das PV-Laden deckelt, setzt der Regler dieses Ladelimit am Solakon (z. B. „Maximaler Ladestand“) und stellt den alten Wert beim Ausschalten wieder her. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden.",
+          "wallbox_power_entity": "Leistungssensor der Wallbox in W (z. B. Webasto Next „Wirkleistung Gesamt“). Der Regler zieht diese Leistung vom Netzbezug ab, bevor er die Entladung berechnet – der Akku versorgt dann nur das Haus, nicht das Auto. Ein- und ausschaltbar über den Schalter „Wallbox nicht aus dem Akku laden“."
         }
       }
     }

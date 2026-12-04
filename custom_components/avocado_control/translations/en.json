@@ -3,13 +3,14 @@
     "step": {
       "user": {
         "title": "Avocado 22 Pro controller",
-        "description": "Pick the Solakon ONE integration entities and your grid power sensor (positive = import).",
+        "description": "Pick the Solakon ONE integration entities and your grid power sensor (positive = import). Optional: the wallbox power sensor – its consumption is then not covered by the battery.",
         "data": {
           "grid_power_entity": "Grid power (W, + = import)",
           "soc_entity": "Battery SoC",
           "remote_mode_entity": "Remote control mode (select)",
           "remote_power_entity": "Remote power (number)",
-          "remote_timeout_entity": "Remote timeout (number, optional)"
+          "remote_timeout_entity": "Remote timeout (number, optional)",
+          "wallbox_power_entity": "Wallbox power (W, optional)"
         }
       },
       "modes": {
@@ -43,10 +44,12 @@
         "data": {
           "interval": "Control interval (s)",
           "timeout": "Remote timeout (s)",
-          "device_max_soc_entity": "Device charge limit (empty = detect automatically)"
+          "device_max_soc_entity": "Device charge limit (empty = detect automatically)",
+          "wallbox_power_entity": "Wallbox power (empty = no wallbox)"
         },
         "data_description": {
-          "device_max_soc_entity": "Only for the charge soft stop with the switch \"Soft stop also as device charge limit\" turned on: to also cap PV charging, the controller sets this charge limit on the Solakon (e.g. \"Maximum charge level\") and restores the previous value when switched off. Usually leave empty – the entity is found on the Solakon device automatically."
+          "device_max_soc_entity": "Only for the charge soft stop with the switch \"Soft stop also as device charge limit\" turned on: to also cap PV charging, the controller sets this charge limit on the Solakon (e.g. \"Maximum charge level\") and restores the previous value when switched off. Usually leave empty – the entity is found on the Solakon device automatically.",
+          "wallbox_power_entity": "Power sensor of the wallbox in W (e.g. Webasto Next \"Active power total\"). The controller subtracts this power from the grid import before calculating the discharge, so the battery supplies only the house, not the car. Can be toggled with the switch \"Wallbox nicht aus dem Akku laden\"."
         }
       }
     }

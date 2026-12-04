@@ -4,7 +4,8 @@ Alle Leistungen in Watt. Netzleistung: positiv = Bezug, negativ = Einspeisung.
 Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Priorität pro Zyklus:
   1. Netzladen (dauerhaft, bis Ziel-SoC)
   2. Winter: Netzladen im Zeitfenster (bis Winter-Ziel-SoC)
-  3. Nulleinspeisung (PI-Regler); im Winter mit höherer SoC-Reserve und gedrosselter Entladung
+  3. Nulleinspeisung (PI-Regler); im Winter mit höherer SoC-Reserve und gedrosselter Entladung.
+     Optional wird die Wallbox-Leistung vorher aus dem Netzwert herausgerechnet (Akku lädt nicht ins Auto).
   4. sonst Leerlauf (Gerät läuft autonom)
 """
 from __future__ import annotations
@@ -32,6 +33,7 @@ class Settings:
     deadband_on: bool = True  # Totband verwenden
     rate_limit_on: bool = True  # Änderungsbegrenzung pro Zyklus
     idle_release_on: bool = True  # Fernsteuerung bei Leerlauf freigeben
+    wallbox_exclude_on: bool = True  # Wallbox-Leistung aus dem Netzwert herausrechnen (Akku lädt nicht ins Auto)
     # --- Solakon-Modi je Funktion + manueller Modus ------------------------
     discharge_role: str = "inv_discharge_pv"  # Modus für die Nulleinspeisung
     charge_role: str = "inv_charge_pv"  # Modus für das Netzladen
@@ -50,6 +52,7 @@ class Settings:
     min_soc: float = 10.0
     max_soc: float = 95.0  # Obergrenze fürs Laden (Netz/Winter/manuell, optional auch am Gerät)
     soc_hysteresis: float = 3.0
+    wallbox_battery_w: float = 0.0  # so viel W darf der Akku trotzdem zur Wallbox beitragen
     # --- Netzladen ---------------------------------------------------------
     max_charge_w: float = 1200.0
     grid_charge_power_w: float = 1000.0
@@ -113,6 +116,7 @@ class Controller:
         self.soc_blocked = False  # öffentlich für Diagnose-Entitäten
         self.grid_done = False
         self.max_blocked = False  # Max-SoC erreicht (Laden gesperrt)
+        self.wallbox_excluded_w = 0.0  # zuletzt aus dem Netzwert herausgerechnete Wallbox-Leistung
 
     def update_max_soc(self, s: Settings, soc: float) -> bool:
         """Max-SoC-Sperre mit Hysterese aktualisieren; True = Laden gesperrt."""
@@ -124,6 +128,13 @@ class Controller:
         elif soc >= s.max_soc:
             self.max_blocked = True
         return self.max_blocked
+
+    @staticmethod
+    def wallbox_share(s: Settings, wallbox_w: float | None) -> float:
+        """Anteil der Wallbox, den der Akku NICHT decken soll (wird vom Netzbezug abgezogen)."""
+        if not s.wallbox_exclude_on or wallbox_w is None:
+            return 0.0
+        return max(0.0, wallbox_w - max(0.0, s.wallbox_battery_w))
 
     def _battery_flow(self) -> float:
         """Batterieleistung aus Sicht des Netzes: Laden erhöht den Bezug."""
@@ -139,8 +150,19 @@ class Controller:
         return Decision(cmd, round(self._setpoint, 1), reason)
 
     # ------------------------------------------------------------------ Hauptzyklus
-    def step(self, s: Settings, grid_w: float, soc: float, now: time, dt: float = 5.0) -> Decision:
+    def step(
+        self,
+        s: Settings,
+        grid_w: float,
+        soc: float,
+        now: time,
+        dt: float = 5.0,
+        wallbox_w: float | None = None,
+    ) -> Decision:
         self.update_max_soc(s, soc)
+        # Wallbox ausnehmen: der Akku regelt nur auf den Bezug ohne Wallbox (abzüglich erlaubtem Akku-Anteil)
+        self.wallbox_excluded_w = self.wallbox_share(s, wallbox_w)
+        grid_w -= self.wallbox_excluded_w
         if s.grid_charge_on:
             d = self._grid_charge(s, soc, s.grid_charge_target_soc)
             if d:

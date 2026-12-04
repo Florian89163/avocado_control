@@ -19,6 +19,7 @@ Netzladen → Winter-Netzladen im Zeitfenster → Nulleinspeisung → Leerlauf.
 | Winter: Netzladen im Zeitfenster | im Winter-Modus nachts bis zum Winter-Ziel-SoC laden |
 | Lade-Softstop (Max. SoC) | weicher Stopp der Integration: beendet jedes Laden, das der Regler selbst befiehlt (Netz, Winter, manuell), bei „Max. SoC“, Wiederfreigabe nach Hysterese. Das autonome PV-Laden des Geräts bleibt unberührt |
 | Softstop zusätzlich als Geräte-Ladelimit | optional (Standard: aus): setzt den Softstop-Wert zusätzlich als Ladelimit am Solakon („Maximaler Ladestand“) und deckelt so auch das PV-Laden; alter Wert wird beim Ausschalten wiederhergestellt. Die Entität wird am Solakon-Gerät automatisch gefunden (Überschreibung unter Integration → Konfigurieren) |
+| Wallbox nicht aus dem Akku laden | zieht die Wallbox-Leistung (optionaler Sensor, z. B. Webasto Next „Wirkleistung Gesamt“) vom Netzbezug ab, bevor die Entladung berechnet wird: der Akku versorgt nur das Haus, das Auto lädt aus Netz/PV. „Wallbox: erlaubter Akku-Anteil“ gibt dem Auto trotzdem bis zu so viel W aus dem Akku. Fällt der Wallbox-Sensor aus, regelt der Regler ohne Ausnahme weiter (Hinweis im Status) |
 | SoC-Reserve beachten | Entladung stoppt am Min-SoC (gilt auch für die Winter-Reserve) |
 | Totband verwenden | kleine Abweichungen werden nicht nachgeregelt |
 | Änderungsbegrenzung pro Zyklus | begrenzt Sprünge der Sollleistung |
@@ -51,6 +52,7 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
 
 ## Inbetriebnahme (wichtig)
 1. Netz-Sensor wählen: Leistung in W, **positiv = Bezug**. (Umgekehrtes Vorzeichen → per Template-Sensor drehen.)
+   Optional den Leistungssensor der Wallbox angeben (auch später unter Integration → Konfigurieren).
 2. Modus-Zuordnung: Optionen des Fernsteuer-Modus zuordnen (Aus / Entladen / Laden). Falls dein Gerät nur einen
    Leistungs-Modus mit vorzeichenbehafteter Leistung kennt: "Leistung mit Vorzeichen" aktivieren.
 3. **Simulation an lassen**, Schalter "Nulleinspeisung" + "Regler aktiv" einschalten, Sensor *Sollleistung Batterie*
@@ -63,7 +65,7 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
   wenn sie zutreffen (Regler aus, Simulation, Messwerte fehlen, Batterie kalt, Wallbox zieht aus dem Akku, Reserve,
   Softstop), Energiefluss, Soll/Ist und die aktiven Akku-Grenzen.
 - **Einstellungen** – je Funktion ein Block: Schalter oben, darunter alle Werte, immer sichtbar und direkt mit +/−
-  oder Schieber einstellbar (Nulleinspeisung, Akku-Grenzen mit Reserve und Lade-Softstop, Netzladen, Winter, Manuell).
+  oder Schieber einstellbar (Nulleinspeisung, Akku-Grenzen mit Reserve und Lade-Softstop, Wallbox, Netzladen, Winter, Manuell).
 - **Verlauf** – Netz, Soll, Akku, Wechselrichter und SoC der letzten 6 h; Tagesverlauf PV/Akku/Wallbox; Zustände.
 - **Experte** – PI-Tuning mit Regelabweichungs-Diagramm, Solakon-Modi, Leerlauf-Freigabe, Solakon-Rohwerte
   (nur Anzeige) und alle Regler-Zustände.
