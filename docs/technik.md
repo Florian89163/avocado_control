@@ -96,6 +96,7 @@ $py = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
 & $py -X utf8 tests\sim.py              # Regelungslogik, alle Funktionen (Pass/Fail)
 & $py -X utf8 tests\roles_test.py       # Modus-Erraten, Entitäts-Erkennung
 & $py -X utf8 tests\coordinator_test.py # Coordinator mit HA-Stubs: geschriebene Modi/Werte, Failsafe
+& $py -X utf8 tests\parity_test.py     # Python-Controller gegen JS-Port der Simulation (Node.js nötig)
 & $py -X utf8 tests\pi_tuning.py        # PI-Tuning gegen Strecke mit Totzeit (Analyse)
 ```
 

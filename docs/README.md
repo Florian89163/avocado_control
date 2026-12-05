@@ -7,7 +7,7 @@ ihre Sensoren und schreibt nur in ihre Fernsteuer-Entitäten (Modus, Leistung, T
 | Dokument | Inhalt |
 |---|---|
 | [Funktionen](funktionen.md) | Was jede Funktion tut, wann sie greift, Reihenfolge im Regelzyklus, Beispiele |
-| [Entitäten](entitaeten.md) | Alle 62 Entitäten mit ID, Bereich, Standardwert und Erklärung; Status-Texte |
+| [Entitäten](entitaeten.md) | Alle 71 Entitäten mit ID, Bereich, Standardwert und Erklärung; Status-Texte |
 | [Technik](technik.md) | Aufbau des Codes, Regelzyklus, Schreibreihenfolge, Failsafe, Persistenz, Einrichtung, Tests |
 | [Hardware & Energiefluss](hardware.md) | Wie Solakon, Hoymiles, Wallbox und Netz zusammenspielen (gemessen) |
 
@@ -49,3 +49,4 @@ Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** �
 | 0.8.2 | Ziel-Netzwert auch negativ (leicht einspeisen) |
 | 0.8.3 | Wallbox: Solarstrom erst in den Akku („Akku zuerst“) |
 | 0.8.4 | Max. Ladeleistung, Netzladen- und manuelle Leistung auf 1200 W begrenzt (Grenze der Fernsteuer-Leistung) |
+| 0.9.0 | Hoymiles-Limit über Ahoy-DTU (MQTT): Akku voll → Festwert, Hoymiles hebt an, bevor der Akku angezapft wird |

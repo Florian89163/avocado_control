@@ -11,6 +11,8 @@ Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Priorität pro 
      die Zyklus-Schwelle geladen ist; bis dahin gibt das Gerät höchstens PV − Reserve ab.
      Optional wird die Wallbox-Leistung vorher aus dem Netzwert herausgerechnet (Akku lädt nicht ins Auto).
   5. sonst Leerlauf (Gerät läuft autonom)
+Unabhängig davon (jeden Zyklus): Hoymiles-Limit. Akku nicht voll → volle Leistung. Akku voll → Festwert;
+Reicht die PV des Solakon nicht und er würde den Akku anzapfen, hebt der Hoymiles sein Limit schrittweise an.
 """
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ MAX_KI_DT = 0.8  # Schutz: ki*dt darf nie größer werden (Stabilität bei lange
 DEVICE_MAX_CHARGE_W = 1200.0  # AC-Ladegrenze des Solakon ONE
 RAMP_TOLERANCE_W = 15.0  # Ist-Ladeleistung so weit unter dem Sollwert = Gerät fährt noch hoch
 PV_PROBE_W = 50.0  # Akku voll + Wallbox: so viel über der gemessenen PV anfordern (PV ist dann abgeregelt)
+HOY_DRAW_TOL_W = 20.0  # Akku-Bezug (Abgabe − PV) darunter gilt als 0 → Hoymiles-Limit nicht anheben
 PROBE_PAUSE_CYCLES = 12  # nach einer Probe, bei der die PV nicht mithielt, so viele Zyklen nicht erneut proben
 
 
@@ -45,6 +48,7 @@ class Settings:
     surplus_on: bool = False  # Überschuss (Einspeisung) per AC-Laden in den Akku
     pv_reserve_on: bool = False  # PV-Reserve: unter der Zyklus-Schwelle nur PV weitergeben (Akku schonen)
     wallbox_battery_first_on: bool = False  # Wallbox lädt: Solarstrom erst in den Akku, bei vollem Akku PV ans Auto
+    hoymiles_on: bool = False  # Hoymiles (Ahoy-DTU) per Limit führen: Akku voll → Festwert, sonst voll
     # --- Solakon-Modi je Funktion + manueller Modus ------------------------
     discharge_role: str = "inv_discharge_pv"  # Modus für die Nulleinspeisung
     charge_role: str = "inv_charge_pv"  # Modus für das Netzladen
@@ -67,6 +71,14 @@ class Settings:
     # --- PV-Reserve (Akku-Schonung) -----------------------------------------
     pv_reserve_soc: float = 60.0  # ab diesem SoC wieder voll entladen (bis zur SoC-Reserve)
     pv_reserve_w: float = 50.0  # so viel PV bleibt im Schonbetrieb für den Akku
+    # --- Hoymiles-Limit (Ahoy-DTU) -------------------------------------------
+    hoy_max_w: float = 1200.0  # volles Limit = AC-Ladegrenze des Solakon, solange der Akku laden kann
+    hoy_base_w: float = 120.0  # Festwert bei vollem Akku
+    hoy_step_w: float = 50.0  # Schrittweite beim Anheben/Absenken
+    hoy_interval_cycles: float = 3.0  # Mindestabstand zwischen zwei Limit-Änderungen (Hoymiles ist träge)
+    hoy_retry_cycles: float = 60.0  # so lange gehalten, dann versuchsweise einen Schritt zurück Richtung Festwert
+    hoy_export_w: float = 50.0  # Einspeisung darüber zählt als „zu viel“
+    hoy_export_cycles: float = 6.0  # so viele Zyklen darf der Hoymiles einspeisen, dann Limit senken
     # --- Netzladen ---------------------------------------------------------
     max_charge_w: float = 1200.0  # Obergrenze für Netz- und Überschussladen (Gerät: max. 1200 W AC)
     grid_charge_power_w: float = 1000.0
@@ -151,6 +163,56 @@ class Controller:
         self.battery_full = False  # Akku voll (Softstop bzw. 100 %), mit Hysterese – für "Akku zuerst"
         self.wallbox_pv_w = 0.0  # so viel PV gibt der Solakon gerade zusätzlich an die Wallbox ab
         self._probe_wait = 0
+        self.hoy_limit_w: float | None = None  # gewünschtes Hoymiles-Limit (None = Funktion aus / unbekannt)
+        self._hoy_was_full = False
+        self._hoy_wait = 0  # Zyklen bis zur nächsten erlaubten Änderung
+        self._hoy_since_raise = 0
+        self._hoy_export_count = 0
+
+    def update_hoymiles(
+        self, s: Settings, grid_raw: float, actual_w: float | None, pv_w: float | None
+    ) -> None:
+        """Hoymiles-Limit nachführen (setzt hoy_limit_w).
+
+        Akku nicht voll: volle Leistung. Akku voll: Festwert. Der Solakon regelt den Rest (Nulleinspeisung).
+        Reicht seine PV nicht (Abgabe > PV, er würde den Akku anzapfen), hebt der Hoymiles sein Limit um
+        je einen Schritt an. Zurück Richtung Festwert: bei dauernder Einspeisung (nach hoy_export_cycles)
+        und versuchsweise nach hoy_retry_cycles. Fehlen Ist- oder PV-Wert, bleibt das Limit stehen.
+        """
+        if not s.hoymiles_on:
+            self.hoy_limit_w = None
+            return
+        base = min(s.hoy_base_w, s.hoy_max_w)
+        if not self.battery_full:
+            self.hoy_limit_w = s.hoy_max_w
+            self._hoy_was_full = False
+            self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = 0
+            return
+        if not self._hoy_was_full or self.hoy_limit_w is None:
+            self._hoy_was_full = True  # gerade voll geworden: sofort auf den Festwert
+            self.hoy_limit_w = base
+            self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = 0
+        self.hoy_limit_w = min(self.hoy_limit_w, s.hoy_max_w)
+        self._hoy_since_raise += 1
+        self._hoy_export_count = self._hoy_export_count + 1 if grid_raw < -s.hoy_export_w else 0
+        if self._hoy_wait > 0:
+            self._hoy_wait -= 1
+            return
+        own = (
+            max(0.0, actual_w) if actual_w is not None
+            else (self._setpoint if self._cmd == DISCHARGE else 0.0)
+        )
+        draw = own - pv_w if actual_w is not None and pv_w is not None else None
+        interval = max(1, round(s.hoy_interval_cycles))
+        step = max(0.0, s.hoy_step_w)
+        if draw is not None and draw > HOY_DRAW_TOL_W and self.hoy_limit_w < s.hoy_max_w:
+            self.hoy_limit_w = min(s.hoy_max_w, self.hoy_limit_w + min(step, draw))
+            self._hoy_wait, self._hoy_since_raise, self._hoy_export_count = interval, 0, 0
+        elif self.hoy_limit_w > base and (
+            self._hoy_export_count >= s.hoy_export_cycles or self._hoy_since_raise >= s.hoy_retry_cycles
+        ):
+            self.hoy_limit_w = max(base, self.hoy_limit_w - step)
+            self._hoy_wait, self._hoy_since_raise = interval, 0  # Einspeise-Zähler bleibt: weiter senken, bis Ruhe
 
     def update_pv_cycle(self, s: Settings, soc: float) -> bool:
         """Entladezyklus nachführen; True = volle Entladung erlaubt.
@@ -228,6 +290,7 @@ class Controller:
         elif soc >= full_target:
             self.battery_full = True
         battery_first = s.wallbox_battery_first_on and self.wallbox_excluded_w > 0.0
+        self.update_hoymiles(s, grid_raw, actual_w, pv_w)
         if s.grid_charge_on:
             d = self._grid_charge(s, soc, s.grid_charge_target_soc)
             if d:

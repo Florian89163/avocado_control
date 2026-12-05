@@ -20,3 +20,5 @@ jobs:
         run: python3 tests/roles_test.py
       - name: Coordinator (HA-Stubs)
         run: python3 tests/coordinator_test.py
+      - name: Parität Python gegen JS-Port (Simulation)
+        run: python3 tests/parity_test.py

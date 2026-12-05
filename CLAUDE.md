@@ -10,7 +10,7 @@ Nulleinspeisung (PI-Regler), Netzladen bis Ziel-SoC, Winter-Modus (höhere Reser
 Lade-Softstop/Max-SoC (Integration stoppt ihr eigenes Laden; optional auch als Geräte-Limit, Standard aus),
 Wallbox-Ausnahme (optionaler Wallbox-Sensor wird vom Netzbezug abgezogen, erlaubter Akku-Anteil, optional „Akku zuerst“: Überschuss in den Akku, bei vollem Akku PV ans Auto), 
 Überschuss laden (AC-Laden im Modus „Wechselrichter laden“, Stellwert aus der Ist-Leistung, kein PI), PV-Reserve (nach der SoC-Reserve bis zur Zyklus-Schwelle nur PV − Reserve abgeben, PV-Sensor automatisch), manueller Modus, alle 9 Solakon-Modi
-zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
+zuordenbar. Hoymiles-Limit über Ahoy-DTU (MQTT, Topic im Options-Flow, Payload „600W“, nicht persistent): Akku voll → Festwert, sonst voll; Logik in `controller.py` (`update_hoymiles`), Senden in `coordinator.py` (`_async_sync_hoymiles`). Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv, Einspeisung negativ.
 
 ## Aufbau
 - `controller.py` – reine Logik, keine HA-Importe. `Settings` (Dataclass, alle Schalter/Parameter),
@@ -30,13 +30,14 @@ zuordenbar. Jede Funktion hat einen eigenen Schalter. Netzsensor: Bezug positiv,
 - `docs/` – ausführliche Doku (Funktionen, alle Entitäten, Technik, Hardware). Bei neuen Funktionen/Entitäten
   mitpflegen (Entitäten-Tabelle, Status-Texte, Versionstabelle in `docs/README.md`).
 - `simulation/index.html` – eigenständige Browser-Simulation mit JS-Port des Controllers.
-  **Bei jeder Änderung an `controller.py` den JS-Port mitziehen** (bisher fehlt dort der Max-SoC-Begrenzer; Wallbox-Ausnahme, Überschuss laden und PV-Reserve sind portiert).
+  **Bei jeder Änderung an `controller.py` den JS-Port mitziehen**; `tests/parity_test.py` vergleicht Python und JS (Zufallsszenarien) und schlägt bei Abweichung fehl. Der Port ist vollständig (inkl. Max-SoC-Softstop).
 
 ## Tests (alle müssen grün sein)
 ```
 python3 tests/sim.py
 python3 tests/roles_test.py
 python3 tests/coordinator_test.py   # HA-Stubs, prüft geschriebene Modi/Werte
+python3 tests/parity_test.py        # Python-Controller gegen JS-Port der Simulation (braucht Node.js)
 python3 tests/pi_tuning.py          # Tuning-Analyse (kein Pass/Fail)
 ```
 Nächster Schritt: echte HA-Tests mit `pip install -r requirements_test.txt`
@@ -52,6 +53,7 @@ Noch NIE gegen ein echtes Home Assistant gelaufen – Syntax per `py_compile` un
 - Geräte-Max-SoC: Originalwert merken, bei Aus/Simulation/Entladen wiederherstellen, nur bei Änderung schreiben.
 - Überschuss laden: nur echte Einspeisung (Netz ohne Wallbox-Abzug; Ausnahme nur mit Schalter „Wallbox: Solarstrom erst in den Akku“), beim Hochfahren nur senken, unter Mindestleistung 0,
   ohne Ist-Leistung kein Laden (kein Failsafe nötig, Rest regelt normal). Geräte-AC-Ladegrenze 1200 W.
+- Hoymiles-Limit: nur nicht-persistent senden (Payload „600W“ an `…/ctrl/limit/0`), nur bei Änderung + alle 5 min; Freigabe = volles Limit (Regler aus, Simulation, Schalter aus, manuell, Failsafe), in der Simulation nichts senden.
 - Regler: Geschwindigkeits-PI `du = Kp*(e-e_alt) + min(Ki*dt, 0.8)*e`, Fehler e = Netz − Ziel. Standard Kp 0,3 / Ki 0,08.
 
 ## Ungeklärt (am echten Gerät prüfen)

@@ -191,6 +191,31 @@ dann zu niedrig. Hält die PV nicht mit (Akku würde liefern), wird 12 Zyklen ni
 Ergebnis: der Akku bleibt ≈ 0 W, das Auto bekommt die PV. Attribute am Wallbox-Schalter:
 `pv_an_wallbox_w`, `akku_voll`; Status-Zusatz „– Akku voll: PV an die Wallbox“.
 
+## 11b. Hoymiles-Limit (Ahoy-DTU)
+
+Schalter *Hoymiles-Limit (Ahoy)* (Standard aus). Das Limit geht per MQTT an die Ahoy-DTU: Topic im
+Konfigurieren-Dialog (z. B. `HM800/ctrl/limit/0`), Payload z. B. `600W` – absolut und **nicht persistent**
+(schont den Flash des Wechselrichters). Voraussetzung: MQTT-Integration in Home Assistant.
+
+Ziel: Der Avocado hat Vorrang und ist der feine Regler, der Hoymiles bekommt nur ein Limit (Festwert).
+
+- **Akku nicht voll:** Hoymiles-Limit = *volles Limit* (Standard 1200 W, = AC-Ladegrenze des Solakon). Avocado und Hoymiles laden zusammen.
+- **Akku voll** (Softstop-Ziel bzw. 100 %, mit Hysterese): Limit sofort auf den **Festwert** (Standard 120 W).
+  Den Rest regelt der Avocado per Nulleinspeisung, zuerst aus seiner eigenen PV.
+- **Reicht die Avocado-PV nicht** (Abgabe > PV, er würde den Akku anzapfen): Der Hoymiles hebt sein Limit
+  in Schritten (*Schrittweite*, Standard 50 W) an, mit Mindestabstand *Abstand zwischen Änderungen*
+  (Standard 3 Zyklen, der Hoymiles ist träge).
+- **Zurück Richtung Festwert:** Speist der Hoymiles länger als *max. Einspeisedauer* (Standard 6 Zyklen) mehr
+  als die *Einspeise-Toleranz* (50 W) ein, wird das Limit schrittweise gesenkt. Zusätzlich eine Probe nach
+  *Rückweg-Probe* Zyklen (Standard 60): Bei voller, abgeregelter PV ist nicht erkennbar, wie viel möglich wäre.
+  Reicht die PV nicht mehr, hebt die Regel oben sofort wieder an (kurzer, kleiner Akku-Bezug).
+- **Ohne Ist- oder PV-Wert** bleibt das Limit stehen. Schalter aus: kein Limit.
+- **Senden:** nur bei Änderung, dazu alle 5 Minuten erneut (das nicht-persistente Limit geht verloren, wenn
+  der Hoymiles neu startet, z. B. nachts). Das zuletzt gesendete Limit wird gespeichert.
+- **Freigabe = volles Limit** (einmalig, nur wenn der Regler zuvor begrenzt hat): Regler aus, Simulation,
+  Schalter aus, manueller Modus, Failsafe (Messwert fehlt). In der Simulation wird nichts gesendet.
+- Fehlt das Topic, passiert nichts; der Status zeigt „(Hoymiles: kein MQTT-Topic gewählt)“.
+
 ## 12. Manueller Modus
 
 Schalter *Manueller Modus (überschreibt alles)*. Jeder zugeordnete Solakon-Modus (auch Netz laden/entladen

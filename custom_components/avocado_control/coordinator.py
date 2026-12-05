@@ -19,6 +19,7 @@ from .const import (
     CONF_ACTUAL_POWER,
     CONF_PV_POWER,
     CONF_GRID,
+    CONF_HOY_TOPIC,
     CONF_INTERVAL,
     CONF_MAX_SOC_NUMBER,
     CONF_MODE_SELECT,
@@ -31,6 +32,7 @@ from .const import (
     DEFAULT_INTERVAL,
     DEFAULT_TIMEOUT,
     DOMAIN,
+    HOY_REFRESH_S,
     STORE_VERSION,
 )
 from .controller import CHARGE, DISCHARGE, IDLE, Controller, Decision, Settings
@@ -81,6 +83,10 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.pv_auto = False
         self.pv_w: float | None = None
         self._saved_pv_cycle: bool | None = None
+        # Hoymiles (Ahoy-DTU über MQTT): Topic aus dem Options-Flow ("" = keine Anbindung)
+        self.hoy_topic: str = str(self.conf.get(CONF_HOY_TOPIC) or "").strip()
+        self.hoy_last_w: int | None = None  # zuletzt gesendetes Limit; None = Hoymiles nicht von uns begrenzt
+        self._hoy_sent_at: float | None = None
         self._cycle = 0
         self._orig_max_soc: float | None = None  # Gerätewert vor unserem Eingriff
         # Ladelimit am Solakon: im Options-Flow fest gewählt, sonst in async_load automatisch gesucht
@@ -200,6 +206,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.dry_run = data.get("dry_run", self.dry_run)
         self._orig_max_soc = data.get("orig_max_soc")
         self.controller.pv_cycle = data.get("pv_cycle")
+        self.hoy_last_w = data.get("hoy_limit_written")
         self._saved_pv_cycle = self.controller.pv_cycle
 
     def _data_to_save(self) -> dict[str, Any]:
@@ -209,6 +216,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             "dry_run": self.dry_run,
             "orig_max_soc": self._orig_max_soc,
             "pv_cycle": self.controller.pv_cycle,
+            "hoy_limit_written": self.hoy_last_w,
         }
 
     def async_save(self) -> None:
@@ -263,6 +271,16 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             self.async_save()
 
     async def _async_update_data(self) -> Decision:
+        decision = await self._async_update_core()
+        await self._async_sync_hoymiles()
+        s = self.settings
+        if s.hoymiles_on and not self.hoy_topic and self.enabled:
+            decision = dataclasses.replace(
+                decision, reason=f"{decision.reason} (Hoymiles: kein MQTT-Topic gewählt)"
+            )
+        return decision
+
+    async def _async_update_core(self) -> Decision:
         self._cycle += 1
         await self._async_sync_device_max_soc()
 
@@ -362,6 +380,46 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
 
         await self._async_apply(decision, role)
         return decision
+
+    # ----------------------------------------------------------- Hoymiles (Ahoy, MQTT)
+    async def _async_sync_hoymiles(self) -> None:
+        """Hoymiles-Limit per MQTT setzen (Topic z. B. HM800/ctrl/limit/0, Payload "600W", nicht persistent).
+
+        Geschrieben wird nur bei Änderung und alle HOY_REFRESH_S s erneut (das nicht-persistente Limit geht
+        beim Neustart des Hoymiles, z. B. nachts, verloren). Regler aus, Simulation, Schalter aus,
+        Failsafe oder manueller Modus: Freigabe = volles Limit, einmalig und nur wenn wir zuvor begrenzt haben.
+        """
+        topic = self.hoy_topic
+        if not topic:
+            return
+        s = self.settings
+        limit = self.controller.hoy_limit_w if (self.enabled and not self.dry_run and s.hoymiles_on) else None
+        if limit is None:
+            if self.hoy_last_w is None:
+                return
+            target = round(s.hoy_max_w)  # Freigabe
+        else:
+            target = round(limit)
+        now = monotonic()
+        if (
+            limit is not None
+            and target == self.hoy_last_w
+            and self._hoy_sent_at is not None
+            and now - self._hoy_sent_at < HOY_REFRESH_S
+        ):
+            return
+        try:
+            await self.hass.services.async_call(
+                "mqtt", "publish", {"topic": topic, "payload": f"{target}W", "retain": False}, blocking=True
+            )
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Hoymiles-Limit konnte nicht gesendet werden (%s): %s", topic, err)
+            return  # nächster Zyklus versucht es erneut
+        self._hoy_sent_at = now
+        new_last = None if limit is None else target
+        if new_last != self.hoy_last_w:
+            self.hoy_last_w = new_last
+            self.async_save()
 
     # ----------------------------------------------------------- Schreiben
     async def _select_option(self, option: str) -> None:

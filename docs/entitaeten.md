@@ -1,6 +1,6 @@
 # Entitäten
 
-Die Integration legt **62 Entitäten** mit festen IDs an (`<domain>.avocado_<schlüssel>`), alle am Gerät
+Die Integration legt **71 Entitäten** mit festen IDs an (`<domain>.avocado_<schlüssel>`), alle am Gerät
 „Avocado 22 Pro Regler“. Es sind keine eigenen Helfer (input_boolean, input_number …) nötig.
 
 | Plattform | Anzahl |
@@ -32,6 +32,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `switch.avocado_winter_on` | Winter-Modus | aus | höhere Reserve, gedrosselte Entladung |
 | `switch.avocado_winter_grid_charge_on` | Winter: Netzladen im Zeitfenster | an | im Winter-Modus nachts bis Winter-Ziel-SoC laden |
 | `switch.avocado_surplus_on` | Überschuss laden (AC) | aus | Einspeisung per AC-Laden in den Akku holen |
+| `switch.avocado_hoymiles_on` | Hoymiles-Limit (Ahoy) | aus | Hoymiles per MQTT-Limit führen: Akku voll → Festwert, sonst voll |
 | `switch.avocado_wallbox_exclude_on` | Wallbox nicht aus dem Akku laden | an | Wallbox-Leistung vom Netzbezug abziehen |
 | `switch.avocado_wallbox_battery_first_on` | Wallbox: Solarstrom erst in den Akku | aus | Überschuss erst in den Akku, bei vollem Akku PV ans Auto |
 | `switch.avocado_manual_on` | Manueller Modus (überschreibt alles) | aus | fester Modus + feste Leistung |
@@ -47,6 +48,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `surplus_on` | `ist_leistung_entitaet`, `automatisch_erkannt`, `ist_leistung_w` |
 | `pv_reserve_on` | `pv_entitaet`, `automatisch_erkannt`, `pv_leistung_w`, `entladezyklus` (voll / nur PV) |
 | `max_soc_device_on` | `geraete_entitaet`, `automatisch_erkannt`, `originalwert_gemerkt` |
+| `hoymiles_on` | `mqtt_topic`, `limit_w`, `zuletzt_gesendet_w` |
 
 ## Werte (number)
 
@@ -89,6 +91,17 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `number.avocado_surplus_offset_w` | Überschuss: Ziel-Netzwert | −200…50 W | −30 | Netzwert beim Laden; negativ = etwas Einspeisung bleibt |
 | `number.avocado_surplus_hysteresis_w` | Überschuss: Hysterese | 10…200 W | 50 | Abstand für Start/Ende |
 | `number.avocado_surplus_min_w` | Überschuss: Mindestleistung | 0…300 W | 50 | kleinere Sollwerte → 0 |
+
+### Hoymiles-Limit (Ahoy)
+| Entität | Name | Bereich | Std. | Erklärung |
+|---|---|---|---|---|
+| `number.avocado_hoy_max_w` | Hoymiles: volles Limit | 100…2000 W | 1200 | Limit, solange der Akku laden kann (Freigabe-Wert) |
+| `number.avocado_hoy_base_w` | Hoymiles: Festwert bei vollem Akku | 0…600 W | 120 | Limit bei vollem Akku |
+| `number.avocado_hoy_step_w` | Hoymiles: Schrittweite | 10…200 W | 50 | Schritt beim Anheben/Absenken |
+| `number.avocado_hoy_interval_cycles` | Hoymiles: Abstand zwischen Änderungen | 1…10 Zyklen | 3 | Mindestabstand, der Hoymiles ist träge |
+| `number.avocado_hoy_retry_cycles` | Hoymiles: Rückweg-Probe nach | 10…300 Zyklen | 60 | so lange gehalten, dann ein Schritt Richtung Festwert |
+| `number.avocado_hoy_export_w` | Hoymiles: Einspeise-Toleranz | 0…300 W | 50 | Einspeisung darüber zählt als zu viel |
+| `number.avocado_hoy_export_cycles` | Hoymiles: max. Einspeisedauer | 1…30 Zyklen | 6 | so lange darf eingespeist werden, dann Limit senken |
 
 ### Wallbox
 | Entität | Name | Bereich | Std. | Erklärung |
@@ -134,6 +147,7 @@ Angeboten werden nur Modi, die bei der Einrichtung einer Solakon-Option zugeordn
 | `sensor.avocado_error` | Regelabweichung | W | Netz − Wallbox-Anteil (+ PV an Wallbox) − Ziel; nahe 0 = gut geregelt |
 | `sensor.avocado_active_mode` | Aktiver Solakon-Modus | Text | Modus, den der Regler gerade nutzt; Attribut `solakon_option` |
 | `sensor.avocado_wallbox_excluded` | Wallbox ausgenommen | W | gerade vom Netzbezug abgezogene Wallbox-Leistung (leer ohne Wallbox-Sensor) |
+| `sensor.avocado_hoymiles_limit` | Hoymiles-Limit | W | gewünschtes Limit (leer = Funktion aus). Attribute `mqtt_topic`, `zuletzt_gesendet_w`, `akku_voll`, `simulation` |
 | `sensor.avocado_surplus_headroom` | Überschuss: freie Ladeleistung | W | so viel AC-Ladeleistung könnte der Akku noch aufnehmen; 0 = voll/aus/Simulation. Attribute `ist_leistung_w`, `laedt` |
 
 ## Binärsensoren (binary_sensor, nur lesen)
@@ -170,7 +184,7 @@ Präfix `[Simulation] `, wenn Simulation an und Regler aktiv.
 
 Zusätze am Ende: „– PV-Reserve: max. X W (nur PV)“, „– Akku voll: PV an die Wallbox“,
 „(Wallbox-Sensor nicht verfügbar)“, „(Ist-Leistung fehlt – kein Überschussladen)“,
-„(PV-Leistung fehlt – keine Entladung)“.
+„(PV-Leistung fehlt – keine Entladung)“, „(Hoymiles: kein MQTT-Topic gewählt)“.
 
 ## Einstellungen der Integration (Konfigurieren)
 
@@ -184,5 +198,6 @@ Nicht als Entität, sondern unter Einstellungen → Geräte & Dienste → Avocad
 | Wallbox-Leistung | keine | Leistungssensor der Wallbox (W oder kW) |
 | Ist-Leistung | automatisch | Solakon „Leistung“ (+ Abgabe, − AC-Laden) |
 | PV-Leistung | automatisch | Solakon „PV Leistung“ (DC-Eingang gesamt) |
+| Hoymiles-Limit: MQTT-Topic | leer | Topic der Ahoy-DTU, z. B. `HM800/ctrl/limit/0`; Payload z. B. `600W` (nicht persistent). Braucht die MQTT-Integration |
 
 Leer = automatisch am Solakon-Gerät suchen (mehrdeutig → keine). Speichern lädt die Integration neu.
