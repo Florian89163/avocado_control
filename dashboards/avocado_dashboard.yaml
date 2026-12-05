@@ -2,9 +2,9 @@
 # Tabs: Übersicht · Einstellungen · Verlauf · Experte
 #
 # Aufbau-Idee: Übersicht = Status, Hauptschalter und die wichtigsten Einstellungen (SoC-Grenzen, Leistungen). Einstellungen = jede Funktion ein Block
-# (Schalter oben, darunter ihre Werte – immer sichtbar und direkt mit +/− bzw. Schieber einstellbar).
+# (Schalter oben; ihre Werte erscheinen erst, wenn die Funktion an ist). Feintuning-Werte stehen unter Experte.
 # Verlauf = alle Diagramme (Regelung, Tagesverlauf, Regler-Zustände, Regelabweichung).
-# Experte = PI-Tuning, Solakon-Modi, Rohwerte. Simulation und manueller Modus: Schalter am Gerät „Avocado 22 Pro Regler“.
+# Experte = PI-Tuning, Feintuning (Ziel-Netzwerte, Hysteresen, Hoymiles-Zyklen), Solakon-Modi, Rohwerte. Simulation und manueller Modus: Schalter am Gerät „Avocado 22 Pro Regler“.
 #
 # Voraussetzungen (HACS → Frontend): "Power Flow Card Plus" und "apexcharts-card".
 # Alles andere sind Standardkarten von Home Assistant (Ansicht "sections").
@@ -350,28 +350,17 @@ views:
         style: slider
       grid_options:
         columns: 12
-    - type: tile
-      entity: number.avocado_target_grid_w
-      name: Ziel-Netzwert
-      icon: mdi:target
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_start_import_w
-      name: Start ab Netzbezug
-      icon: mdi:play-outline
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
+      visibility:
+      - condition: state
+        entity: switch.avocado_zero_export_on
+        state: 'on'
     - type: markdown
       text_only: true
-      content: |
-        Ziel-Netzwert positiv = kleiner Netzbezug als Puffer, negativ = der Akku speist etwas ins Netz ein (z. B. −30 W). Entladen startet erst ab „Start ab Netzbezug“.
+      content: Der Akku deckt den Hausverbrauch, damit nichts aus dem Netz kommt.
+      visibility:
+      - condition: state
+        entity: switch.avocado_zero_export_on
+        state: 'on'
   - type: grid
     cards:
     - type: heading
@@ -393,16 +382,11 @@ views:
       - type: numeric-input
         style: buttons
       grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_soc_hysteresis
-      name: Hysterese
-      icon: mdi:arrow-expand-vertical
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
+        columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_soc_reserve_on
+        state: 'on'
     - type: tile
       entity: switch.avocado_max_soc_on
       name: Lade-Softstop
@@ -419,11 +403,19 @@ views:
       - type: toggle
       grid_options:
         columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_max_soc_on
+        state: 'on'
     - type: tile
       entity: number.GERAETE_LADELIMIT
       name: Ladelimit am Gerät (aktuell)
       grid_options:
         columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_max_soc_device_on
+        state: 'on'
   - type: grid
     cards:
     - type: heading
@@ -438,16 +430,6 @@ views:
       grid_options:
         columns: 12
     - type: tile
-      entity: sensor.avocado_hoymiles_limit
-      name: Aktuelles Limit
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: sensor.HOYMILES_LEISTUNG
-      name: Hoymiles liefert
-      grid_options:
-        columns: 6
-    - type: tile
       entity: number.avocado_hoy_max_w
       name: Volles Limit (Akku lädt)
       icon: mdi:solar-panel-large
@@ -456,6 +438,10 @@ views:
         style: slider
       grid_options:
         columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_hoymiles_on
+        state: 'on'
     - type: tile
       entity: number.avocado_hoy_base_w
       name: Festwert bei vollem Akku
@@ -464,56 +450,19 @@ views:
       - type: numeric-input
         style: buttons
       grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_hoy_step_w
-      name: Schrittweite
-      icon: mdi:stairs
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_hoy_export_w
-      name: Einspeise-Toleranz
-      icon: mdi:transmission-tower-export
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_hoy_interval_cycles
-      name: Abstand (Zyklen)
-      icon: mdi:timer-outline
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_hoy_export_cycles
-      name: Max. Einspeisedauer (Zyklen)
-      icon: mdi:timer-alert-outline
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_hoy_retry_cycles
-      name: Rückweg-Probe (Zyklen)
-      icon: mdi:restore
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
+        columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_hoymiles_on
+        state: 'on'
     - type: markdown
       text_only: true
-      content: |
-        Solange der Akku laden kann, läuft der Hoymiles mit vollem Limit. Ist der Akku voll, geht er auf den Festwert; den Rest regelt der Solakon per Nulleinspeisung. Reicht die Solakon-PV nicht, hebt der Hoymiles schrittweise an, bevor Akku-Strom fließt. Das Limit geht per MQTT-Topic an Ahoy (Topic im Konfigurieren-Dialog). Gesendet wird nur außerhalb der Simulation. Zuletzt gesendet: **{{ state_attr('sensor.avocado_hoymiles_limit', 'zuletzt_gesendet_w') or '–' }} W** · Topic: **{{ state_attr('sensor.avocado_hoymiles_limit', 'mqtt_topic') or 'nicht eingetragen' }}**.
+      content: Akku kann laden → volles Limit. Akku voll → Festwert, reicht die Avocado-PV nicht, geht der Hoymiles schrittweise
+        höher.
+      visibility:
+      - condition: state
+        entity: switch.avocado_hoymiles_on
+        state: 'on'
   - type: grid
     cards:
     - type: heading
@@ -535,25 +484,19 @@ views:
       - type: numeric-input
         style: buttons
       grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_pv_reserve_w
-      name: Ladereserve
-      icon: mdi:battery-plus-variant
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: binary_sensor.avocado_pv_reserve_active
-      name: Begrenzt gerade
-      grid_options:
         columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_pv_reserve_on
+        state: 'on'
     - type: markdown
       text_only: true
-      content: |
-        Ist die SoC-Reserve erreicht, entlädt der Akku erst wieder voll, wenn er über „Voll entladen ab“ geladen ist. Bis dahin gibt das Gerät höchstens **PV − Ladereserve** ab – der Akku wird nicht entladen, der Rest der PV lädt ihn. Entladezyklus aktuell: **{{ state_attr('switch.avocado_pv_reserve_on', 'entladezyklus') or 'unbekannt' }}**.
+      content: Nach der SoC-Reserve gibt der Avocado nur seine PV ab, bis der Akku wieder über „Voll entladen ab“ geladen
+        ist.
+      visibility:
+      - condition: state
+        entity: switch.avocado_pv_reserve_on
+        state: 'on'
   - type: grid
     cards:
     - type: heading
@@ -568,16 +511,6 @@ views:
       grid_options:
         columns: 12
     - type: tile
-      entity: sensor.WALLBOX_LEISTUNG
-      name: Wallbox lädt
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: sensor.avocado_wallbox_excluded
-      name: Ausgenommen
-      grid_options:
-        columns: 6
-    - type: tile
       entity: number.avocado_wallbox_battery_w
       name: Akku darf trotzdem beitragen
       icon: mdi:battery-arrow-down-outline
@@ -586,10 +519,10 @@ views:
         style: slider
       grid_options:
         columns: 12
-    - type: markdown
-      text_only: true
-      content: |
-        An: Der Regler zieht die Wallbox vom Netzbezug ab, der Akku deckt nur das Haus. Mit dem Schieber darfst du dem Auto trotzdem bis zu so viel Watt aus dem Akku geben. Aus: Der Akku hilft beim Laden voll mit.
+      visibility:
+      - condition: state
+        entity: switch.avocado_wallbox_exclude_on
+        state: 'on'
     - type: tile
       entity: switch.avocado_wallbox_battery_first_on
       name: Solarstrom erst in den Akku
@@ -600,8 +533,12 @@ views:
         columns: 12
     - type: markdown
       text_only: true
-      content: |
-        Lädt die Wallbox, geht der Solarüberschuss zuerst in den Akku (mit „Überschuss laden“ auch der Hoymiles per AC), das Auto lädt so lange aus dem Netz. Ist der Akku voll, gibt der Solakon seine PV ans Auto ab – ohne den Akku zu entladen. Gerade an die Wallbox: **{{ state_attr('switch.avocado_wallbox_exclude_on', 'pv_an_wallbox_w') | int(0) }} W**.
+      content: 'Das Auto lädt nicht aus dem Akku, nur bis zum erlaubten Anteil. „Solarstrom erst in den Akku“: Überschuss
+        lädt zuerst den Akku, danach das Auto.'
+      visibility:
+      - condition: state
+        entity: switch.avocado_wallbox_exclude_on
+        state: 'on'
   - type: grid
     cards:
     - type: heading
@@ -616,16 +553,6 @@ views:
       grid_options:
         columns: 12
     - type: tile
-      entity: binary_sensor.avocado_surplus_active
-      name: Lädt gerade
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: sensor.avocado_surplus_headroom
-      name: Kann noch aufnehmen
-      grid_options:
-        columns: 6
-    - type: tile
       entity: number.avocado_surplus_max_w
       name: Max. Ladeleistung (AC)
       icon: mdi:battery-arrow-up
@@ -634,37 +561,17 @@ views:
         style: slider
       grid_options:
         columns: 12
-    - type: tile
-      entity: number.avocado_surplus_offset_w
-      name: Ziel-Netzwert
-      icon: mdi:target
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_surplus_hysteresis_w
-      name: Hysterese
-      icon: mdi:arrow-expand-vertical
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_surplus_min_w
-      name: Mindestleistung
-      icon: mdi:flash-outline
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_surplus_on
+        state: 'on'
     - type: markdown
       text_only: true
-      content: |
-        Wird eingespeist (z. B. vom Hoymiles an der Steckdose), lädt der Solakon den Überschuss per AC in den Akku – bis zur Max. Ladeleistung (Gerät: 1200 W) und bis zum Lade-Softstop (sonst 100 %). Der Ziel-Netzwert ist leicht negativ, damit nicht aus dem Netz geladen wird. „Kann noch aufnehmen“ ist für die Hoymiles-Drosselung gedacht: erst drosseln, wenn hier 0 W steht.
+      content: Was ins Netz gehen würde (z. B. vom Hoymiles), lädt der Avocado per AC in den Akku – höchstens 1200 W.
+      visibility:
+      - condition: state
+        entity: switch.avocado_surplus_on
+        state: 'on'
   - type: grid
     cards:
     - type: heading
@@ -686,12 +593,11 @@ views:
       - type: numeric-input
         style: buttons
       grid_options:
-        columns: 6
-    - type: tile
-      entity: binary_sensor.avocado_grid_charge_done
-      name: Ziel erreicht
-      grid_options:
-        columns: 6
+        columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_grid_charge_on
+        state: 'on'
     - type: tile
       entity: number.avocado_grid_charge_power_w
       name: Ladeleistung
@@ -701,6 +607,10 @@ views:
         style: slider
       grid_options:
         columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_grid_charge_on
+        state: 'on'
     - type: tile
       entity: number.avocado_max_charge_w
       name: Max. Ladeleistung (Netz + Überschuss)
@@ -710,6 +620,10 @@ views:
         style: slider
       grid_options:
         columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_grid_charge_on
+        state: 'on'
   - type: grid
     cards:
     - type: heading
@@ -732,6 +646,10 @@ views:
         style: buttons
       grid_options:
         columns: 6
+      visibility:
+      - condition: state
+        entity: switch.avocado_winter_on
+        state: 'on'
     - type: tile
       entity: number.avocado_winter_target_soc
       name: Nacht-Ziel-SoC
@@ -741,6 +659,10 @@ views:
         style: buttons
       grid_options:
         columns: 6
+      visibility:
+      - condition: state
+        entity: switch.avocado_winter_on
+        state: 'on'
     - type: tile
       entity: number.avocado_winter_max_discharge_w
       name: Max. Entladeleistung (Winter)
@@ -750,6 +672,10 @@ views:
         style: slider
       grid_options:
         columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_winter_on
+        state: 'on'
     - type: tile
       entity: switch.avocado_winter_grid_charge_on
       name: Nachts aus dem Netz laden
@@ -758,14 +684,23 @@ views:
       - type: toggle
       grid_options:
         columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_winter_on
+        state: 'on'
     - type: entities
       entities:
       - entity: time.avocado_winter_window_start
         name: Zeitfenster von
       - entity: time.avocado_winter_window_end
         name: Zeitfenster bis
-      - entity: binary_sensor.avocado_winter_window_active
-        name: Zeitfenster aktiv
+      visibility:
+      - condition: state
+        entity: switch.avocado_winter_on
+        state: 'on'
+      - condition: state
+        entity: switch.avocado_winter_grid_charge_on
+        state: 'on'
 - title: Verlauf
   path: verlauf
   icon: mdi:chart-line
@@ -987,6 +922,143 @@ views:
       text_only: true
       content: |
         Start mit Kp 0,3 / Ki 0,08. Schwingt die Regelabweichung um die Nulllinie, zuerst **Ki senken**, dann Kp. Zu träge → Ki in Schritten von 0,02 erhöhen.
+  - type: grid
+    cards:
+    - type: heading
+      heading: Feintuning
+      icon: mdi:tune-vertical
+    - type: heading
+      heading: Nulleinspeisung
+      icon: mdi:transmission-tower-off
+      heading_style: subtitle
+    - type: tile
+      entity: number.avocado_target_grid_w
+      name: Ziel-Netzwert
+      icon: mdi:target
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: tile
+      entity: number.avocado_start_import_w
+      name: Start ab Netzbezug
+      icon: mdi:play-outline
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: heading
+      heading: Akku
+      icon: mdi:battery-heart-variant
+      heading_style: subtitle
+    - type: tile
+      entity: number.avocado_soc_hysteresis
+      name: SoC-Hysterese
+      icon: mdi:arrow-expand-vertical
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: tile
+      entity: number.avocado_pv_reserve_w
+      name: 'PV-Reserve: Ladereserve'
+      icon: mdi:battery-plus-variant
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: heading
+      heading: Überschuss laden
+      icon: mdi:solar-power-variant
+      heading_style: subtitle
+    - type: tile
+      entity: number.avocado_surplus_offset_w
+      name: Ziel-Netzwert
+      icon: mdi:target
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: tile
+      entity: number.avocado_surplus_hysteresis_w
+      name: Hysterese
+      icon: mdi:arrow-expand-vertical
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: tile
+      entity: number.avocado_surplus_min_w
+      name: Mindestleistung
+      icon: mdi:flash-outline
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 12
+    - type: markdown
+      text_only: true
+      content: Ziel-Netzwert positiv = kleiner Netzbezug als Puffer, negativ = leichte Einspeisung.
+  - type: grid
+    cards:
+    - type: heading
+      heading: Feintuning Hoymiles
+      icon: mdi:solar-panel-large
+    - type: tile
+      entity: number.avocado_hoy_step_w
+      name: Schrittweite
+      icon: mdi:stairs
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: tile
+      entity: number.avocado_hoy_export_w
+      name: Einspeise-Toleranz
+      icon: mdi:transmission-tower-export
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: tile
+      entity: number.avocado_hoy_interval_cycles
+      name: Abstand (Zyklen)
+      icon: mdi:timer-outline
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: tile
+      entity: number.avocado_hoy_export_cycles
+      name: Max. Einspeisedauer (Zyklen)
+      icon: mdi:timer-alert-outline
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+    - type: tile
+      entity: number.avocado_hoy_retry_cycles
+      name: Rückweg-Probe (Zyklen)
+      icon: mdi:restore
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 12
+    - type: markdown
+      text_only: true
+      content: 'Topic: **{{ state_attr(''sensor.avocado_hoymiles_limit'', ''mqtt_topic'') or ''nicht eingetragen'' }}** ·
+        zuletzt gesendet: **{{ state_attr(''sensor.avocado_hoymiles_limit'', ''zuletzt_gesendet_w'') or ''–'' }} W**'
   - type: grid
     cards:
     - type: heading
