@@ -95,105 +95,102 @@ views:
             icon: mdi:cog-transfer
             grid_options:
               columns: 12
-          # Hinweise erscheinen nur, wenn sie zutreffen
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="info" title="Regler aus">Der Solakon läuft autonom.</ha-alert>
-            visibility:
-              - condition: state
-                entity: switch.avocado_enabled
-                state: "off"
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="warning" title="Simulation">Der Regler rechnet, schreibt aber nichts ans Gerät.</ha-alert>
-            visibility:
-              - condition: state
-                entity: switch.avocado_enabled
-                state: "on"
-              - condition: state
-                entity: switch.avocado_dry_run
-                state: "on"
+          # Hinweise: Fehler/Warnungen einzeln, Info-Zustände in einer Zeile
           - type: markdown
             text_only: true
             content: <ha-alert alert-type="error">Messwerte fehlen – der Regler gibt das Gerät frei.</ha-alert>
             visibility:
-              - condition: or
-                conditions:
-                  - condition: state
-                    entity: sensor.NETZLEISTUNG
-                    state:
-                      - unavailable
-                      - unknown
-                  - condition: state
-                    entity: sensor.BATTERIE_SOC
-                    state:
-                      - unavailable
-                      - unknown
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="warning">Manueller Modus – alle Automatik-Funktionen sind übersteuert.</ha-alert>
-            visibility:
+            - condition: or
+              conditions:
               - condition: state
-                entity: switch.avocado_manual_on
-                state: "on"
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="warning">Batterie kalt ({{ states('sensor.BATTERIE_TEMPERATUR') }} °C) – das BMS drosselt die Leistung.</ha-alert>
-            visibility:
-              - condition: numeric_state
-                entity: sensor.BATTERIE_TEMPERATUR
-                below: 10
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="warning">Wallbox lädt ({{ states('sensor.WALLBOX_LEISTUNG') | int(0) }} W) – die Batterie entlädt ins Auto.</ha-alert>
-            visibility:
-              - condition: numeric_state
-                entity: sensor.WALLBOX_LEISTUNG
-                above: 500
-              - condition: numeric_state
-                entity: sensor.BATTERIE_LEISTUNG
-                above: 50
+                entity: sensor.NETZLEISTUNG
+                state:
+                - unavailable
+                - unknown
               - condition: state
-                entity: sensor.avocado_command
-                state: discharge
-              - condition: state
-                entity: switch.avocado_wallbox_exclude_on
-                state: "off"
+                entity: sensor.BATTERIE_SOC
+                state:
+                - unavailable
+                - unknown
           - type: markdown
             text_only: true
-            content: <ha-alert alert-type="success">Wallbox ausgenommen ({{ states('sensor.avocado_wallbox_excluded') | int(0) }} W) – der Akku versorgt nur das Haus.</ha-alert>
+            content: <ha-alert alert-type="info" title="Regler aus">Der Solakon läuft autonom.</ha-alert>
             visibility:
+            - condition: state
+              entity: switch.avocado_enabled
+              state: 'off'
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="warning" title="Simulation">Der Regler rechnet, schreibt aber nichts ans Gerät.</ha-alert>
+            visibility:
+            - condition: state
+              entity: switch.avocado_enabled
+              state: 'on'
+            - condition: state
+              entity: switch.avocado_dry_run
+              state: 'on'
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="warning">Manueller Modus – Automatik übersteuert.</ha-alert>
+            visibility:
+            - condition: state
+              entity: switch.avocado_manual_on
+              state: 'on'
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="warning">Wallbox lädt ({{ states('sensor.WALLBOX_LEISTUNG') | int(0) }} W) – auch aus dem Akku.</ha-alert>
+            visibility:
+            - condition: numeric_state
+              entity: sensor.WALLBOX_LEISTUNG
+              above: 500
+            - condition: numeric_state
+              entity: sensor.BATTERIE_LEISTUNG
+              above: 50
+            - condition: state
+              entity: sensor.avocado_command
+              state: discharge
+            - condition: state
+              entity: switch.avocado_wallbox_exclude_on
+              state: 'off'
+          - type: markdown
+            text_only: true
+            content: <ha-alert alert-type="warning">Batterie kalt ({{ states('sensor.BATTERIE_TEMPERATUR') }} °C) – das BMS drosselt.</ha-alert>
+            visibility:
+            - condition: numeric_state
+              entity: sensor.BATTERIE_TEMPERATUR
+              below: 10
+          - type: markdown
+            text_only: true
+            content: |
+              {% set ns = namespace(t=[]) %}
+              {% if is_state('binary_sensor.avocado_soc_reserve_active', 'on') %}{% set ns.t = ns.t + ['SoC-Reserve: keine Entladung'] %}
+              {% elif is_state('binary_sensor.avocado_pv_reserve_active', 'on') %}{% set ns.t = ns.t + ['PV-Reserve: nur PV wird abgegeben'] %}{% endif %}
+              {% if is_state('binary_sensor.avocado_max_soc_active', 'on') %}{% set ns.t = ns.t + ['Lade-Softstop erreicht'] %}{% endif %}
+              {% if is_state('binary_sensor.avocado_surplus_active', 'on') %}{% set ns.t = ns.t + ['Überschuss lädt ' ~ (states('sensor.avocado_setpoint') | int(0)) ~ ' W'] %}{% endif %}
+              {% if states('sensor.avocado_wallbox_excluded') | int(0) > 50 %}{% set ns.t = ns.t + ['Wallbox ausgenommen (' ~ (states('sensor.avocado_wallbox_excluded') | int(0)) ~ ' W)'] %}{% endif %}
+              {% if is_state('switch.avocado_winter_on', 'on') %}{% set ns.t = ns.t + ['Winter-Modus'] %}{% endif %}
+              {% if ns.t %}<ha-alert alert-type="info">{{ ns.t | join(' · ') }}</ha-alert>{% endif %}
+            visibility:
+            - condition: or
+              conditions:
+              - condition: state
+                entity: binary_sensor.avocado_soc_reserve_active
+                state: 'on'
+              - condition: state
+                entity: binary_sensor.avocado_pv_reserve_active
+                state: 'on'
+              - condition: state
+                entity: binary_sensor.avocado_max_soc_active
+                state: 'on'
+              - condition: state
+                entity: binary_sensor.avocado_surplus_active
+                state: 'on'
               - condition: numeric_state
                 entity: sensor.avocado_wallbox_excluded
                 above: 50
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="success">Überschuss wird geladen ({{ states('sensor.avocado_setpoint') | int(0) }} W) – Einspeisung geht in den Akku.</ha-alert>
-            visibility:
               - condition: state
-                entity: binary_sensor.avocado_surplus_active
-                state: "on"
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="info">SoC-Reserve erreicht – keine Entladung.</ha-alert>
-            visibility:
-              - condition: state
-                entity: binary_sensor.avocado_soc_reserve_active
-                state: "on"
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="info">PV-Reserve – Akku wird geschont, das Gerät gibt nur PV ab.</ha-alert>
-            visibility:
-              - condition: state
-                entity: binary_sensor.avocado_pv_reserve_active
-                state: "on"
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="info">Lade-Softstop erreicht – der Regler lädt nicht weiter.</ha-alert>
-            visibility:
-              - condition: state
-                entity: binary_sensor.avocado_max_soc_active
-                state: "on"
+                entity: switch.avocado_winter_on
+                state: 'on'
 
       # ---- Wichtige Einstellungen: Akku-Grenzen und Leistungen direkt auf der Startseite
       - type: grid
@@ -290,26 +287,34 @@ views:
             watt_threshold: 1000
             clickable_entities: true
 
-      # ---- Batterie: Soll / Ist und Grenzen
+      # ---- Batterie: Klartext (lädt/entlädt, woher) und Gerätewerte
       - type: grid
         cards:
           - type: heading
             heading: Batterie
             icon: mdi:home-battery
-          - type: tile
-            entity: sensor.avocado_setpoint
-            name: Soll (+ laden / − entladen)
-            icon: mdi:target
+          - type: markdown
             grid_options:
-              columns: 6
+              columns: 12
+            content: |
+              {% set p = states('sensor.BATTERIE_LEISTUNG') | int(0) %}
+              {% set soc = states('sensor.BATTERIE_SOC') %}
+              {% set sp = states('sensor.avocado_setpoint') | int(0) %}
+              {% if p < -20 %}
+              ### <ha-icon icon="mdi:battery-charging"></ha-icon> Akku lädt {{ -p }} W
+              {% if is_state('binary_sensor.avocado_charging', 'on') %}aus dem Netz (Netzladen){% elif is_state('binary_sensor.avocado_surplus_active', 'on') %}aus Überschuss am Netz (AC-Laden){% else %}aus der Avocado-PV{% endif %} · SoC **{{ soc }} %**
+              {% elif p > 20 %}
+              ### <ha-icon icon="mdi:battery-arrow-down"></ha-icon> Akku entlädt {{ p }} W
+              ins Haus · SoC **{{ soc }} %**
+              {% else %}
+              ### <ha-icon icon="mdi:battery"></ha-icon> Akku ruht
+              SoC **{{ soc }} %**
+              {% endif %}
+
+              **Regler:** {% if sp < 0 %}Avocado soll {{ -sp }} W ins Haus abgeben{% elif sp > 0 %}Avocado soll {{ sp }} W laden{% else %}kein Befehl – das Gerät regelt selbst{% endif %}
           - type: tile
             entity: sensor.WECHSELRICHTER_LEISTUNG
             name: Wechselrichter
-            grid_options:
-              columns: 6
-          - type: tile
-            entity: sensor.BATTERIE_LEISTUNG
-            name: Akku (+ entladen)
             grid_options:
               columns: 6
           - type: tile
@@ -318,13 +323,6 @@ views:
             icon: mdi:speedometer
             grid_options:
               columns: 6
-          - type: markdown
-            text_only: true
-            content: <ha-alert alert-type="info">Winter-Modus aktiv – es gelten die Winter-Werte für Reserve und Entladeleistung.</ha-alert>
-            visibility:
-              - condition: state
-                entity: switch.avocado_winter_on
-                state: "on"
 
   # ======================================================================= Einstellungen
   - title: Einstellungen
