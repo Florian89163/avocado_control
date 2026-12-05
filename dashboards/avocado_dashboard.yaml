@@ -168,6 +168,7 @@ views:
               {% if is_state('binary_sensor.avocado_max_soc_active', 'on') %}{% set ns.t = ns.t + ['Lade-Softstop erreicht'] %}{% endif %}
               {% if is_state('binary_sensor.avocado_surplus_active', 'on') %}{% set ns.t = ns.t + ['Überschuss lädt ' ~ (states('sensor.avocado_setpoint') | int(0)) ~ ' W'] %}{% endif %}
               {% if states('sensor.avocado_wallbox_excluded') | int(0) > 50 %}{% set ns.t = ns.t + ['Wallbox ausgenommen (' ~ (states('sensor.avocado_wallbox_excluded') | int(0)) ~ ' W)'] %}{% endif %}
+              {% if is_state('switch.avocado_hoymiles_on', 'on') %}{% set ns.t = ns.t + ['Hoymiles-Limit ' ~ (states('sensor.avocado_hoymiles_limit') | int(0)) ~ ' W'] %}{% endif %}
               {% if is_state('switch.avocado_winter_on', 'on') %}{% set ns.t = ns.t + ['Winter-Modus'] %}{% endif %}
               {% if ns.t %}<ha-alert alert-type="info">{{ ns.t | join(' · ') }}</ha-alert>{% endif %}
             visibility:
@@ -188,6 +189,9 @@ views:
               - condition: numeric_state
                 entity: sensor.avocado_wallbox_excluded
                 above: 50
+              - condition: state
+                entity: switch.avocado_hoymiles_on
+                state: 'on'
               - condition: state
                 entity: switch.avocado_winter_on
                 state: 'on'
@@ -469,7 +473,12 @@ views:
             entity: sensor.avocado_hoymiles_limit
             name: Aktuelles Limit
             grid_options:
-              columns: 12
+              columns: 6
+          - type: tile
+            entity: sensor.HOYMILES_LEISTUNG
+            name: Hoymiles liefert
+            grid_options:
+              columns: 6
           - type: tile
             entity: number.avocado_hoy_max_w
             name: Volles Limit (Akku lädt)
@@ -497,6 +506,42 @@ views:
                 style: buttons
             grid_options:
               columns: 6
+          - type: tile
+            entity: number.avocado_hoy_export_w
+            name: Einspeise-Toleranz
+            icon: mdi:transmission-tower-export
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_hoy_interval_cycles
+            name: Abstand (Zyklen)
+            icon: mdi:timer-outline
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_hoy_export_cycles
+            name: Max. Einspeisedauer (Zyklen)
+            icon: mdi:timer-alert-outline
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.avocado_hoy_retry_cycles
+            name: Rückweg-Probe (Zyklen)
+            icon: mdi:restore
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
           - type: markdown
             text_only: true
             content: >
@@ -504,7 +549,8 @@ views:
               Festwert; den Rest regelt der Solakon per Nulleinspeisung. Reicht die Solakon-PV nicht, hebt der
               Hoymiles schrittweise an, bevor Akku-Strom fließt. Das Limit geht per MQTT-Topic an Ahoy (Topic im
               Konfigurieren-Dialog). Gesendet wird nur außerhalb der Simulation. Zuletzt gesendet:
-              **{{ state_attr('switch.avocado_hoymiles_on', 'zuletzt_gesendet_w') or '–' }} W**.
+              **{{ state_attr('sensor.avocado_hoymiles_limit', 'zuletzt_gesendet_w') or '–' }} W** · Topic:
+              **{{ state_attr('sensor.avocado_hoymiles_limit', 'mqtt_topic') or 'nicht eingetragen' }}**.
 
       # ---- PV-Reserve: nach der SoC-Reserve erst wieder voll entladen, wenn der Akku aufgeladen ist
       - type: grid
