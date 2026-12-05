@@ -168,7 +168,6 @@ views:
               {% if is_state('binary_sensor.avocado_max_soc_active', 'on') %}{% set ns.t = ns.t + ['Lade-Softstop erreicht'] %}{% endif %}
               {% if is_state('binary_sensor.avocado_surplus_active', 'on') %}{% set ns.t = ns.t + ['Überschuss lädt ' ~ (states('sensor.avocado_setpoint') | int(0)) ~ ' W'] %}{% endif %}
               {% if states('sensor.avocado_wallbox_excluded') | int(0) > 50 %}{% set ns.t = ns.t + ['Wallbox ausgenommen (' ~ (states('sensor.avocado_wallbox_excluded') | int(0)) ~ ' W)'] %}{% endif %}
-              {% if is_state('switch.avocado_hoymiles_on', 'on') %}{% set ns.t = ns.t + ['Hoymiles-Limit ' ~ (states('sensor.avocado_hoymiles_limit') | int(0)) ~ ' W'] %}{% endif %}
               {% if is_state('switch.avocado_winter_on', 'on') %}{% set ns.t = ns.t + ['Winter-Modus'] %}{% endif %}
               {% if ns.t %}<ha-alert alert-type="info">{{ ns.t | join(' · ') }}</ha-alert>{% endif %}
             visibility:
@@ -189,9 +188,6 @@ views:
               - condition: numeric_state
                 entity: sensor.avocado_wallbox_excluded
                 above: 50
-              - condition: state
-                entity: switch.avocado_hoymiles_on
-                state: 'on'
               - condition: state
                 entity: switch.avocado_winter_on
                 state: 'on'
@@ -329,6 +325,28 @@ views:
               columns: 6
 
   # ======================================================================= Einstellungen
+
+      # ---- Hoymiles: nur Anzeige (Einstellungen im Tab Einstellungen)
+      - type: grid
+        cards:
+          - type: heading
+            heading: Hoymiles
+            icon: mdi:solar-panel-large
+          - type: markdown
+            grid_options:
+              columns: 12
+            content: |
+              {% set ist = states('sensor.HOYMILES_LEISTUNG') | int(0) %}
+              {% set lim = states('sensor.avocado_hoymiles_limit') | int(0) %}
+              {% set voll = states('number.avocado_hoy_max_w') | int(0) %}
+              {% set fest = states('number.avocado_hoy_base_w') | int(0) %}
+              ### <ha-icon icon="mdi:solar-panel-large"></ha-icon> Hoymiles liefert {{ ist }} W
+              {% if is_state('switch.avocado_hoymiles_on', 'on') %}
+              Limit **{{ lim }} W** – {% if lim >= voll %}volles Limit, der Akku kann noch laden{% elif lim <= fest %}Festwert, der Akku ist voll{% else %}angehoben, weil die Avocado-PV das Haus nicht deckt{% endif %}{% if state_attr('sensor.avocado_hoymiles_limit', 'simulation') %} (Simulation – nicht gesendet){% endif %}
+              {% else %}
+              Regelung aus – der Regler setzt kein Limit.
+              {% endif %}
+
   - title: Einstellungen
     path: einstellungen
     icon: mdi:tune-variant
