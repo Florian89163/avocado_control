@@ -783,6 +783,14 @@ views:
               colorize_states: true
             graph_span: 6h
             update_interval: 30s
+            grid_options:
+              columns: full
+            apex_config:
+              chart:
+                height: 450
+              legend:
+                show: true
+                position: bottom
             yaxis:
               - id: w
                 decimals: 0
@@ -837,22 +845,31 @@ views:
             graph_span: 1d
             span:
               start: day
+            apex_config:
+              chart:
+                height: 350
+              legend:
+                show: true
+                position: bottom
             yaxis:
               - decimals: 0
             series:
               - entity: sensor.PV_LEISTUNG
                 name: PV
+                stroke_width: 1.5
                 group_by:
                   func: avg
                   duration: 5min
               - entity: sensor.BATTERIE_LEISTUNG
                 name: Akku (+ entl.)
+                stroke_width: 1.5
                 group_by:
                   func: avg
                   duration: 5min
               - entity: sensor.WALLBOX_LEISTUNG
                 name: Wallbox
                 type: area
+                stroke_width: 1
                 opacity: 0.3
                 group_by:
                   func: avg
