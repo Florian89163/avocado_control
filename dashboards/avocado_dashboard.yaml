@@ -216,6 +216,14 @@ views:
       heading: Wichtige Einstellungen
       icon: mdi:tune-variant
     - type: tile
+      entity: switch.avocado_battery_priority_on
+      name: Akku zuerst (alles in den Akku)
+      features_position: inline
+      features:
+      - type: toggle
+      grid_options:
+        columns: 12
+    - type: tile
       entity: number.avocado_min_soc
       name: Min. SoC
       icon: mdi:battery-10
@@ -336,6 +344,14 @@ views:
     - type: tile
       entity: switch.avocado_zero_export_on
       name: Nulleinspeisung
+      features_position: inline
+      features:
+      - type: toggle
+      grid_options:
+        columns: 12
+    - type: tile
+      entity: switch.avocado_battery_priority_on
+      name: Akku zuerst (alles in den Akku)
       features_position: inline
       features:
       - type: toggle

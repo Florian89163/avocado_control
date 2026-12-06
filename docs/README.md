@@ -50,3 +50,4 @@ Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** �
 | 0.8.3 | Wallbox: Solarstrom erst in den Akku („Akku zuerst“) |
 | 0.8.4 | Max. Ladeleistung, Netzladen- und manuelle Leistung auf 1200 W begrenzt (Grenze der Fernsteuer-Leistung) |
 | 0.9.0 | Hoymiles-Limit über Ahoy-DTU (MQTT): Akku voll → Festwert, Hoymiles hebt an, bevor der Akku angezapft wird |
+| 0.10.0 | Akku zuerst: Schalter, mit dem die ganze PV in den Akku geht, bis er voll ist (Haus aus dem Netz) |

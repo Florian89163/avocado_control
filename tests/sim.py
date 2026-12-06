@@ -340,6 +340,26 @@ for _ in range(20):
 assert c4.hoy_limit_w == sh.hoy_base_w, c4.hoy_limit_w                         # ohne Ist/PV bleibt das Limit stehen
 print("Hoymiles-Limit OK")
 
+# --- Akku zuerst -------------------------------------------------------------------------
+t = time(12, 0)
+s = Settings(); s.battery_priority_on = True
+c = Controller()
+d = c.step(s, 600, 50, t)
+assert d.command == DISCHARGE and d.power_w == 0, d  # Hausbedarf, aber Akku gibt nichts ab
+for _ in range(20):
+    d = c.step(s, 600, 50, t)
+assert d.command == DISCHARGE and d.power_w == 0, d  # keine Freigabe nach Leerlauf-Zyklen
+d = c.step(s, 600, 100, t)
+assert d.command == DISCHARGE and d.power_w > 0, d  # Akku voll: normale Nulleinspeisung
+d = c.step(s, 600, 99, t)
+assert d.power_w > 0, d  # Hysterese: bleibt voll bis unter 100 − 3 %
+d = c.step(s, 600, 96, t)
+assert d.power_w == 0, d
+s.surplus_on = True
+d = c.step(s, -500, 50, t, actual_w=0.0)
+assert d.command == CHARGE and d.power_w > 0, d  # Überschuss laden läuft weiter
+print("Akku zuerst OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

@@ -48,6 +48,7 @@ class Settings:
     surplus_on: bool = False  # Überschuss (Einspeisung) per AC-Laden in den Akku
     pv_reserve_on: bool = False  # PV-Reserve: unter der Zyklus-Schwelle nur PV weitergeben (Akku schonen)
     wallbox_battery_first_on: bool = False  # Wallbox lädt: Solarstrom erst in den Akku, bei vollem Akku PV ans Auto
+    battery_priority_on: bool = False  # Akku zuerst: nicht entladen, alle PV in den Akku, bis er voll ist
     hoymiles_on: bool = False  # Hoymiles (Ahoy-DTU) per Limit führen: Akku voll → Festwert, sonst voll
     # --- Solakon-Modi je Funktion + manueller Modus ------------------------
     discharge_role: str = "inv_discharge_pv"  # Modus für die Nulleinspeisung
@@ -311,6 +312,13 @@ class Controller:
         d = self._surplus(s, grid_w if battery_first else grid_raw, soc, actual_w)
         if d:
             return d
+
+        if s.battery_priority_on and not self.battery_full:
+            # Akku zuerst: nichts abgeben, die ganze PV lädt den Akku; das Haus bezieht aus dem Netz.
+            # Fernsteuerung bleibt bei 0 W (statt Freigabe), damit das Gerät nicht selbst entlädt.
+            self._idle_count = 0
+            self._prev_error = grid_w - s.target_grid_w  # stoßfreier Übergang in den PI, wenn der Akku voll ist
+            return self._set(DISCHARGE, 0.0, "Akku zuerst: alles in den Akku")
 
         if not s.zero_export_on:
             # War zuvor Laden aktiv, sauber in den Leerlauf

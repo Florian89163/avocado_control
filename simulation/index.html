@@ -105,7 +105,7 @@ canvas{width:100%;display:block}
 
 <script>
 window.addEventListener('error',function(e){var b=document.getElementById('err');b.style.display='block';b.textContent='Fehler: '+e.message;});
-var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,wallbox_exclude_on:true,surplus_on:false,hoymiles_on:false,max_soc_on:false,max_soc:95,pv_reserve_on:false,wallbox_battery_first_on:false,manual_on:false,
+var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,wallbox_exclude_on:true,surplus_on:false,hoymiles_on:false,max_soc_on:false,max_soc:95,pv_reserve_on:false,wallbox_battery_first_on:false,battery_priority_on:false,manual_on:false,
  discharge_role:'inv_discharge_pv',charge_role:'inv_charge_pv',manual_role:'bat_charge',manual_power_w:600,
  target_grid_w:20,deadband_w:15,kp:0.3,ki:0.08,max_step_w:400,max_discharge_w:800,start_import_w:30,idle_cycles:6,min_soc:10,soc_hysteresis:3,wallbox_battery_w:0,max_charge_w:1200,surplus_max_w:800,surplus_offset_w:-30,surplus_hysteresis_w:50,surplus_min_w:50,hoy_max_w:1200,hoy_base_w:120,hoy_step_w:50,hoy_interval_cycles:3,hoy_retry_cycles:60,hoy_export_w:50,hoy_export_cycles:6,pv_reserve_soc:60,pv_reserve_w:50,grid_charge_power_w:1000,grid_charge_target_soc:80,winter_min_soc:30,winter_target_soc:60,winter_max_discharge_w:600,winter_window_start:1,winter_window_end:5};
 var ROLES={
@@ -170,6 +170,8 @@ Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
   if(s.grid_charge_on){d=this.gridCharge(s,soc,s.grid_charge_target_soc);if(d){this.sActive=false;return d;}}
   if(s.winter_on&&s.winter_grid_charge_on&&inWindow(hour,s.winter_window_start,s.winter_window_end)){d=this.gridCharge(s,soc,s.winter_target_soc);if(d){this.sActive=false;return d;}}
   d=this.surplus(s,bf?grid:raw,soc,act);if(d)return d;
+  // Akku zuerst – Port: nichts abgeben, bis der Akku voll ist
+  if(s.battery_priority_on&&!this.bFull){this.idle=0;this.prev=grid-s.target_grid_w;return this.set('discharge',0,'Akku zuerst: alles in den Akku');}
   if(!s.zero_export_on){this.idle=0;return this.set('idle',0,'Nulleinspeisung aus – Leerlauf');}
   var minSoc=s.winter_on?s.winter_min_soc:s.min_soc;
   var maxD=s.winter_on?Math.min(s.max_discharge_w,s.winter_max_discharge_w):s.max_discharge_w;
@@ -319,7 +321,7 @@ pr(w,S,'winter_window_end','Netzladen bis',0,23.5,0.5,'',hh);
   mp.appendChild(i);mp.appendChild(v);
 })();
 
-var FUNCS=[['zero_export_on','Nulleinspeisung'],['grid_charge_on','Netzladen'],['winter_on','Winter-Modus'],['winter_grid_charge_on','Winter: Netzladen im Zeitfenster'],['soc_reserve_on','SoC-Reserve beachten'],['deadband_on','Totband verwenden'],['rate_limit_on','Änderungsbegrenzung'],['idle_release_on','Leerlauf freigeben'],['wallbox_exclude_on','Wallbox nicht aus dem Akku laden'],['wallbox_battery_first_on','Wallbox: Solarstrom erst in den Akku'],['surplus_on','Überschuss laden (AC)'],['max_soc_on','Lade-Softstop (Max. SoC)'],['hoymiles_on','Hoymiles-Limit (Ahoy)'],['pv_reserve_on','PV-Reserve (Akku schonen)'],['manual_on','Manueller Modus']];
+var FUNCS=[['zero_export_on','Nulleinspeisung'],['battery_priority_on','Akku zuerst (alles in den Akku)'],['grid_charge_on','Netzladen'],['winter_on','Winter-Modus'],['winter_grid_charge_on','Winter: Netzladen im Zeitfenster'],['soc_reserve_on','SoC-Reserve beachten'],['deadband_on','Totband verwenden'],['rate_limit_on','Änderungsbegrenzung'],['idle_release_on','Leerlauf freigeben'],['wallbox_exclude_on','Wallbox nicht aus dem Akku laden'],['wallbox_battery_first_on','Wallbox: Solarstrom erst in den Akku'],['surplus_on','Überschuss laden (AC)'],['max_soc_on','Lade-Softstop (Max. SoC)'],['hoymiles_on','Hoymiles-Limit (Ahoy)'],['pv_reserve_on','PV-Reserve (Akku schonen)'],['manual_on','Manueller Modus']];
 var fbox=$('funcs');
 FUNCS.forEach(function(f){var b=document.createElement('button');b.textContent=f[1];b.dataset.k=f[0];b.addEventListener('click',function(){S[f[0]]=!S[f[0]];refreshUI();});fbox.appendChild(b);});
 function fillSel(id,key,keys){var el=$(id);keys.forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=ROLES[k].label;el.appendChild(o);});el.value=S[key];el.addEventListener('change',function(){S[key]=el.value;});}

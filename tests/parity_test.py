@@ -43,7 +43,7 @@ console.log(JSON.stringify(out));
 rng = random.Random(42)
 BOOLS = ["zero_export_on", "grid_charge_on", "winter_on", "winter_grid_charge_on", "soc_reserve_on",
          "max_soc_on", "deadband_on", "rate_limit_on", "idle_release_on", "wallbox_exclude_on",
-         "surplus_on", "pv_reserve_on", "wallbox_battery_first_on", "hoymiles_on"]
+         "surplus_on", "pv_reserve_on", "wallbox_battery_first_on", "hoymiles_on", "battery_priority_on"]
 
 
 def make_case():
