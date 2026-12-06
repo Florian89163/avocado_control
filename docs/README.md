@@ -34,6 +34,8 @@ Kurzüberblick für Einsteiger: [README im Hauptverzeichnis](../README.md).
 
 Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** → **Überschuss laden (AC)** →
 **Nulleinspeisung** (ggf. begrenzt durch PV-Reserve, Wallbox-Ausnahme, „Akku zuerst“) → **Leerlauf**.
+Die vier Funktionen nach „Manuell“ lassen sich über `number.avocado_prio_*` frei umsortieren (siehe
+[Entitäten](entitaeten.md#reihenfolge)).
 
 ## Versionen
 
@@ -50,3 +52,4 @@ Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** �
 | 0.8.3 | Wallbox: Solarstrom erst in den Akku („Akku zuerst“) |
 | 0.8.4 | Max. Ladeleistung, Netzladen- und manuelle Leistung auf 1200 W begrenzt (Grenze der Fernsteuer-Leistung) |
 | 0.9.0 | Hoymiles-Limit über Ahoy-DTU (MQTT): Akku voll → Festwert, Hoymiles hebt an, bevor der Akku angezapft wird |
+| 0.10.0 | Reihenfolge frei wählbar: Netzladen, Winter-Netzladen, Überschuss laden, Nulleinspeisung per Priorität 1–4 |

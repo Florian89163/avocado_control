@@ -56,6 +56,8 @@ def make_case():
     s.hoy_step_w = rng.choice([20.0, 50.0])
     s.target_grid_w = rng.choice([-30.0, 0.0, 20.0])
     s.wallbox_battery_w = rng.choice([0.0, 200.0])
+    for k in ctl.PRIO_KEYS:
+        setattr(s, f"prio_{k}", float(rng.randint(1, 4)))
     steps = []
     soc = rng.uniform(5, 100)
     for _ in range(80):

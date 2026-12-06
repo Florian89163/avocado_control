@@ -107,7 +107,7 @@ canvas{width:100%;display:block}
 window.addEventListener('error',function(e){var b=document.getElementById('err');b.style.display='block';b.textContent='Fehler: '+e.message;});
 var DEF={zero_export_on:true,grid_charge_on:false,winter_on:false,winter_grid_charge_on:true,soc_reserve_on:true,deadband_on:true,rate_limit_on:true,idle_release_on:true,wallbox_exclude_on:true,surplus_on:false,hoymiles_on:false,max_soc_on:false,max_soc:95,pv_reserve_on:false,wallbox_battery_first_on:false,manual_on:false,
  discharge_role:'inv_discharge_pv',charge_role:'inv_charge_pv',manual_role:'bat_charge',manual_power_w:600,
- target_grid_w:20,deadband_w:15,kp:0.3,ki:0.08,max_step_w:400,max_discharge_w:800,start_import_w:30,idle_cycles:6,min_soc:10,soc_hysteresis:3,wallbox_battery_w:0,max_charge_w:1200,surplus_max_w:800,surplus_offset_w:-30,surplus_hysteresis_w:50,surplus_min_w:50,hoy_max_w:1200,hoy_base_w:120,hoy_step_w:50,hoy_interval_cycles:3,hoy_retry_cycles:60,hoy_export_w:50,hoy_export_cycles:6,pv_reserve_soc:60,pv_reserve_w:50,grid_charge_power_w:1000,grid_charge_target_soc:80,winter_min_soc:30,winter_target_soc:60,winter_max_discharge_w:600,winter_window_start:1,winter_window_end:5};
+ target_grid_w:20,deadband_w:15,kp:0.3,ki:0.08,max_step_w:400,max_discharge_w:800,start_import_w:30,idle_cycles:6,min_soc:10,soc_hysteresis:3,wallbox_battery_w:0,max_charge_w:1200,surplus_max_w:800,surplus_offset_w:-30,surplus_hysteresis_w:50,surplus_min_w:50,hoy_max_w:1200,hoy_base_w:120,hoy_step_w:50,hoy_interval_cycles:3,hoy_retry_cycles:60,hoy_export_w:50,hoy_export_cycles:6,pv_reserve_soc:60,pv_reserve_w:50,grid_charge_power_w:1000,grid_charge_target_soc:80,winter_min_soc:30,winter_target_soc:60,winter_max_discharge_w:600,winter_window_start:1,winter_window_end:5,prio_grid_charge:1,prio_winter:2,prio_surplus:3,prio_zero_export:4};
 var ROLES={
  disabled:{label:'Aus (Gerät autonom)',dir:null,pi:false},
  inv_discharge_pv:{label:'Wechselrichter entladen (PV-Priorität)',dir:'discharge',pi:true},
@@ -167,9 +167,26 @@ Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
   if(this.bFull&&soc<fullT-s.soc_hysteresis)this.bFull=false;else if(soc>=fullT)this.bFull=true;
   var bf=s.wallbox_battery_first_on&&this.exc>0;
   this.hoymilesUpd(s,raw,act,pv);
-  if(s.grid_charge_on){d=this.gridCharge(s,soc,s.grid_charge_target_soc);if(d){this.sActive=false;return d;}}
-  if(s.winter_on&&s.winter_grid_charge_on&&inWindow(hour,s.winter_window_start,s.winter_window_end)){d=this.gridCharge(s,soc,s.winter_target_soc);if(d){this.sActive=false;return d;}}
-  d=this.surplus(s,bf?grid:raw,soc,act);if(d)return d;
+  var self=this,F={
+    grid_charge:function(){return s.grid_charge_on?self.gridCharge(s,soc,s.grid_charge_target_soc):null;},
+    winter:function(){return (s.winter_on&&s.winter_grid_charge_on&&inWindow(hour,s.winter_window_start,s.winter_window_end))?self.gridCharge(s,soc,s.winter_target_soc):null;},
+    surplus:function(){return self.surplus(s,bf?grid:raw,soc,act);},
+    zero_export:function(){return self.zeroStep(s,grid,soc,dt,act,pv,full,bf);}};
+  // Reihenfolge frei wählbar – Port der Schleife in Controller.step
+  var pend=null;
+  var order=priorityOrder(s);
+  for(var i=0;i<order.length;i++){var k=order[i];
+    var before=this.saveSt();d=F[k]();if(!d)continue;
+    if(k==='zero_export'&&d.p<=0){pend=[d,this.saveSt()];this.restoreSt(before);continue;}
+    if(k!=='surplus')this.sActive=false;
+    return d;}
+  this.restoreSt(pend[1]);return pend[0];
+};
+var PRIO=['grid_charge','winter','surplus','zero_export'];
+function priorityOrder(s){return PRIO.slice().sort(function(a,b){return (s['prio_'+a]-s['prio_'+b])||(PRIO.indexOf(a)-PRIO.indexOf(b));});}
+Controller.prototype.saveSt=function(){return [this.cmd,this.sp,this.idle,this.prev,this.pvLim,this.pvCap,this.wbPv];};
+Controller.prototype.restoreSt=function(a){this.cmd=a[0];this.sp=a[1];this.idle=a[2];this.prev=a[3];this.pvLim=a[4];this.pvCap=a[5];this.wbPv=a[6];};
+Controller.prototype.zeroStep=function(s,grid,soc,dt,act,pv,full,bf){
   if(!s.zero_export_on){this.idle=0;return this.set('idle',0,'Nulleinspeisung aus – Leerlauf');}
   var minSoc=s.winter_on?s.winter_min_soc:s.min_soc;
   var maxD=s.winter_on?Math.min(s.max_discharge_w,s.winter_max_discharge_w):s.max_discharge_w;
@@ -308,6 +325,10 @@ var w=$('p-winter');
 pr(w,S,'winter_min_soc','Min. SoC (Reserve)',5,80,1,'%');
 pr(w,S,'winter_target_soc','Ziel-SoC Netzladen',10,100,1,'%');
 pr(w,S,'winter_max_discharge_w','Max. Entladeleistung',0,1200,10,'W');
+pr(w,S,'prio_grid_charge','Priorität Netzladen (1 = zuerst)',1,4,1,'');
+pr(w,S,'prio_winter','Priorität Winter-Netzladen',1,4,1,'');
+pr(w,S,'prio_surplus','Priorität Überschuss laden',1,4,1,'');
+pr(w,S,'prio_zero_export','Priorität Nulleinspeisung',1,4,1,'');
 pr(w,S,'winter_window_start','Netzladen von',0,23.5,0.5,'',hh);
 pr(w,S,'winter_window_end','Netzladen bis',0,23.5,0.5,'',hh);
 

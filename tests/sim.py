@@ -340,6 +340,31 @@ for _ in range(20):
 assert c4.hoy_limit_w == sh.hoy_base_w, c4.hoy_limit_w                         # ohne Ist/PV bleibt das Limit stehen
 print("Hoymiles-Limit OK")
 
+# --- Reihenfolge frei wählbar -----------------------------------------------------------
+t = time(12, 0)
+s = Settings(); s.grid_charge_on = True; s.grid_charge_target_soc = 80
+c = Controller()
+assert c.step(s, 500, 50, t).command == CHARGE  # Standard: Netzladen vor Nulleinspeisung
+s.prio_zero_export, s.prio_grid_charge = 1, 2  # Nulleinspeisung zuerst
+c = Controller()
+d = c.step(s, 500, 50, t)
+assert d.command == DISCHARGE and d.power_w > 0, d  # Hausbedarf gewinnt
+c = Controller()
+d = c.step(s, 0, 50, t)
+assert d.command == CHARGE, d  # ohne Bedarf: Netzladen darf
+for _ in range(10):  # läuft Netzladen, sieht die Nulleinspeisung den Bezug ohne Ladeleistung
+    d = c.step(s, 0 + c._setpoint if c._cmd == CHARGE else 0, 50, t)
+assert d.command == CHARGE, d
+assert not c.surplus_active
+assert [*_m.priority_order(s)] == ["zero_export", "grid_charge", "winter", "surplus"]
+s.prio_surplus = 1  # Gleichstand 1: Standard-Reihenfolge entscheidet
+assert _m.priority_order(s)[:2] == ["surplus", "zero_export"]
+s = Settings(); s.surplus_on = True; s.prio_zero_export = 1  # Nulleinspeisung vor Überschuss laden
+c = Controller()
+d = c.step(s, -400, 50, t, actual_w=0.0)
+assert d.command == CHARGE and d.power_w > 0, d  # Einspeisung: kein Bedarf → Überschuss lädt trotzdem
+print("Reihenfolge OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

@@ -1,7 +1,8 @@
 """Reine Regelungslogik für den Avocado 22 Pro – ohne Home-Assistant-Abhängigkeiten.
 
 Alle Leistungen in Watt. Netzleistung: positiv = Bezug, negativ = Einspeisung.
-Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Priorität pro Zyklus:
+Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Priorität pro Zyklus (Standard; 1–4 frei
+umsortierbar über prio_*, Nulleinspeisung ohne Bedarf lässt die folgenden Funktionen ran):
   1. Netzladen (dauerhaft, bis Ziel-SoC)
   2. Winter: Netzladen im Zeitfenster (bis Winter-Ziel-SoC)
   3. Überschuss laden (AC): bei Einspeisung den Überschuss (z. B. Hoymiles an der Steckdose) in den
@@ -94,6 +95,11 @@ class Settings:
     winter_max_discharge_w: float = 600.0
     winter_window_start: time = time(1, 0)
     winter_window_end: time = time(5, 0)
+    # --- Reihenfolge (kleinere Zahl zuerst; Gleichstand: Standard-Reihenfolge) ----------------
+    prio_grid_charge: float = 1.0
+    prio_winter: float = 2.0
+    prio_surplus: float = 3.0
+    prio_zero_export: float = 4.0
 
     def to_dict(self) -> dict:
         out = {}
@@ -125,6 +131,13 @@ class Decision:
     command: str  # idle | charge | discharge
     power_w: float  # Betrag, immer >= 0
     reason: str
+
+
+PRIO_KEYS = ("grid_charge", "winter", "surplus", "zero_export")  # Standard-Reihenfolge
+
+
+def priority_order(s: Settings) -> list[str]:
+    return sorted(PRIO_KEYS, key=lambda k: (getattr(s, f"prio_{k}"), PRIO_KEYS.index(k)))
 
 
 def in_window(now: time, start: time, end: time) -> bool:
@@ -291,27 +304,53 @@ class Controller:
             self.battery_full = True
         battery_first = s.wallbox_battery_first_on and self.wallbox_excluded_w > 0.0
         self.update_hoymiles(s, grid_raw, actual_w, pv_w)
-        if s.grid_charge_on:
-            d = self._grid_charge(s, soc, s.grid_charge_target_soc)
-            if d:
+        funcs = {
+            "grid_charge": lambda: (
+                self._grid_charge(s, soc, s.grid_charge_target_soc) if s.grid_charge_on else None
+            ),
+            "winter": lambda: (
+                self._grid_charge(s, soc, s.winter_target_soc)
+                if s.winter_on and s.winter_grid_charge_on
+                and in_window(now, s.winter_window_start, s.winter_window_end)
+                else None
+            ),
+            # … außer bei "Akku zuerst": dann zählt auch der Solarstrom, den sonst das Auto bekäme
+            "surplus": lambda: self._surplus(s, grid_w if battery_first else grid_raw, soc, actual_w),
+            "zero_export": lambda: self._zero_export_step(
+                s, grid_w, soc, dt, actual_w, pv_w, full_cycle, battery_first
+            ),
+        }
+        # Reihenfolge frei wählbar. Nulleinspeisung ohne Bedarf (Sollwert 0) lässt die folgenden Funktionen
+        # ran; handelt keine, gilt ihre Entscheidung doch (Leerlauf/PI-Zustand bleibt so erhalten).
+        pending: tuple[Decision, tuple] | None = None
+        for key in priority_order(s):
+            before = self._state()
+            d = funcs[key]()
+            if d is None:
+                continue
+            if key == "zero_export" and d.power_w <= 0.0:
+                pending = (d, self._state())
+                self._restore(before)
+                continue
+            if key != "surplus":
                 self.surplus_active = False
-                return d
-
-        if (
-            s.winter_on
-            and s.winter_grid_charge_on
-            and in_window(now, s.winter_window_start, s.winter_window_end)
-        ):
-            d = self._grid_charge(s, soc, s.winter_target_soc)
-            if d:
-                self.surplus_active = False
-                return d
-
-        # … außer bei "Akku zuerst": dann zählt auch der Solarstrom, den sonst das Auto bekäme
-        d = self._surplus(s, grid_w if battery_first else grid_raw, soc, actual_w)
-        if d:
             return d
+        assert pending is not None  # Nulleinspeisung entscheidet immer
+        self._restore(pending[1])
+        return pending[0]
 
+    def _state(self) -> tuple:
+        return (self._cmd, self._setpoint, self._idle_count, self._prev_error,
+                self.pv_reserve_limited, self.pv_reserve_cap_w, self.wallbox_pv_w)
+
+    def _restore(self, st: tuple) -> None:
+        (self._cmd, self._setpoint, self._idle_count, self._prev_error,
+         self.pv_reserve_limited, self.pv_reserve_cap_w, self.wallbox_pv_w) = st
+
+    def _zero_export_step(
+        self, s: Settings, grid_w: float, soc: float, dt: float,
+        actual_w: float | None, pv_w: float | None, full_cycle: bool, battery_first: bool,
+    ) -> Decision:
         if not s.zero_export_on:
             # War zuvor Laden aktiv, sauber in den Leerlauf
             self._idle_count = 0

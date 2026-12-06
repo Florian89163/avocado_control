@@ -115,6 +115,16 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `number.avocado_winter_target_soc` | Winter: Ziel-SoC (Netzladen) | 10…100 % | 60 | Ladeziel im Zeitfenster |
 | `number.avocado_winter_max_discharge_w` | Winter: Max. Entladeleistung | 0…1200 W | 600 | Drosselung der Entladung |
 
+### Reihenfolge
+1 = zuerst; bei gleicher Zahl gilt die Standard-Reihenfolge. Nulleinspeisung ohne Bedarf (Sollwert 0) lässt die folgenden Funktionen ran.
+
+| Entität | Name | Bereich | Std. | Erklärung |
+|---|---|---|---|---|
+| `number.avocado_prio_grid_charge` | Priorität: Netzladen | 1…4 | 1 | Rang von Netzladen |
+| `number.avocado_prio_winter` | Priorität: Winter-Netzladen | 1…4 | 2 | Rang vom Winter-Netzladen im Zeitfenster |
+| `number.avocado_prio_surplus` | Priorität: Überschuss laden | 1…4 | 3 | Rang von Überschuss laden (AC) |
+| `number.avocado_prio_zero_export` | Priorität: Nulleinspeisung | 1…4 | 4 | z. B. 1 = erst Hausbedarf aus dem Akku decken, geladen wird nur ohne Bedarf |
+
 ### Manuell
 | Entität | Name | Bereich | Std. | Erklärung |
 |---|---|---|---|---|
