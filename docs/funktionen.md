@@ -47,6 +47,7 @@ die zutrifft, gewinnt:
 | 2 | Netzladen | `Netzladen` an und SoC < Ziel | Laden mit fester Leistung |
 | 3 | Winter-Netzladen | `Winter-Modus` + `Winter: Netzladen im Zeitfenster` an, im Zeitfenster, SoC < Winter-Ziel | Laden mit fester Leistung |
 | 4 | Überschuss laden (AC) | `Überschuss laden` an, echte Einspeisung | AC-Laden mit Überschussleistung |
+| 4a | Akku zuerst | `Akku zuerst` an und Akku nicht voll | 0 W abgeben: die ganze PV lädt den Akku, das Haus bezieht aus dem Netz |
 | 5 | Nulleinspeisung | `Nulleinspeisung` an | Entladen per PI-Regler |
 | 6 | Leerlauf | sonst | Freigabe (Gerät autonom) |
 

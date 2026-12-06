@@ -24,6 +24,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `switch.avocado_enabled` | Regler aktiv | aus | Hauptschalter; aus = Fernsteuerung freigeben, Regler zurücksetzen |
 | `switch.avocado_dry_run` | Simulation (nicht schreiben) | an | rechnet nur, schreibt nichts; beim Einschalten wird freigegeben |
 | `switch.avocado_zero_export_on` | Nulleinspeisung | an | PI-Entladung auf den Ziel-Netzwert |
+| `switch.avocado_battery_priority_on` | Akku zuerst (alles in den Akku) | aus | Akku gibt nichts ab, die ganze PV lädt ihn; Haus aus dem Netz, bis der Akku voll ist (Softstop-Ziel bzw. 100 %) |
 | `switch.avocado_soc_reserve_on` | SoC-Reserve beachten | an | Entladestopp am Min. SoC (Winter: Winter-Min. SoC) |
 | `switch.avocado_pv_reserve_on` | PV-Reserve (Akku schonen) | aus | unter der Zyklus-Schwelle nur PV − Ladereserve abgeben |
 | `switch.avocado_max_soc_on` | Lade-Softstop (Max. SoC) | aus | Laden des Reglers endet bei Max. SoC |
@@ -114,16 +115,6 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `number.avocado_winter_min_soc` | Winter: Min. SoC | 5…80 % | 30 | SoC-Reserve im Winter |
 | `number.avocado_winter_target_soc` | Winter: Ziel-SoC (Netzladen) | 10…100 % | 60 | Ladeziel im Zeitfenster |
 | `number.avocado_winter_max_discharge_w` | Winter: Max. Entladeleistung | 0…1200 W | 600 | Drosselung der Entladung |
-
-### Reihenfolge
-1 = zuerst; bei gleicher Zahl gilt die Standard-Reihenfolge. Nulleinspeisung ohne Bedarf (Sollwert 0) lässt die folgenden Funktionen ran.
-
-| Entität | Name | Bereich | Std. | Erklärung |
-|---|---|---|---|---|
-| `number.avocado_prio_grid_charge` | Priorität: Netzladen | 1…4 | 1 | Rang von Netzladen |
-| `number.avocado_prio_winter` | Priorität: Winter-Netzladen | 1…4 | 2 | Rang vom Winter-Netzladen im Zeitfenster |
-| `number.avocado_prio_surplus` | Priorität: Überschuss laden | 1…4 | 3 | Rang von Überschuss laden (AC) |
-| `number.avocado_prio_zero_export` | Priorität: Nulleinspeisung | 1…4 | 4 | z. B. 1 = erst Hausbedarf aus dem Akku decken, geladen wird nur ohne Bedarf |
 
 ### Manuell
 | Entität | Name | Bereich | Std. | Erklärung |

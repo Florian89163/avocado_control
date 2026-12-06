@@ -216,6 +216,14 @@ views:
       heading: Wichtige Einstellungen
       icon: mdi:tune-variant
     - type: tile
+      entity: switch.avocado_battery_priority_on
+      name: Akku zuerst (alles in den Akku)
+      features_position: inline
+      features:
+      - type: toggle
+      grid_options:
+        columns: 12
+    - type: tile
       entity: number.avocado_min_soc
       name: Min. SoC
       icon: mdi:battery-10
@@ -336,6 +344,14 @@ views:
     - type: tile
       entity: switch.avocado_zero_export_on
       name: Nulleinspeisung
+      features_position: inline
+      features:
+      - type: toggle
+      grid_options:
+        columns: 12
+    - type: tile
+      entity: switch.avocado_battery_priority_on
+      name: Akku zuerst (alles in den Akku)
       features_position: inline
       features:
       - type: toggle
@@ -701,45 +717,6 @@ views:
       - condition: state
         entity: switch.avocado_winter_grid_charge_on
         state: 'on'
-  - type: grid
-    cards:
-    - type: heading
-      heading: Reihenfolge
-      icon: mdi:sort-numeric-ascending
-    - type: markdown
-      content: 1 = zuerst. Wer Bedarf hat, gewinnt. Nulleinspeisung ohne Bedarf lässt die nächste Funktion ran.
-    - type: tile
-      entity: number.avocado_prio_grid_charge
-      name: Netzladen
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_prio_winter
-      name: Winter-Netzladen
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_prio_surplus
-      name: Überschuss laden
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
-    - type: tile
-      entity: number.avocado_prio_zero_export
-      name: Nulleinspeisung
-      features:
-      - type: numeric-input
-        style: buttons
-      grid_options:
-        columns: 6
 - title: Verlauf
   path: verlauf
   icon: mdi:chart-line

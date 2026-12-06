@@ -15,6 +15,7 @@ SWITCHES = (
     ("c", "enabled", "Regler aktiv", "mdi:power"),
     ("c", "dry_run", "Simulation (nicht schreiben)", "mdi:flask-outline"),
     ("s", "zero_export_on", "Nulleinspeisung", "mdi:transmission-tower-off"),
+    ("s", "battery_priority_on", "Akku zuerst (alles in den Akku)", "mdi:battery-arrow-up-outline"),
     ("s", "grid_charge_on", "Netzladen", "mdi:transmission-tower-import"),
     ("s", "winter_on", "Winter-Modus", "mdi:snowflake"),
     ("s", "winter_grid_charge_on", "Winter: Netzladen im Zeitfenster", "mdi:weather-night"),

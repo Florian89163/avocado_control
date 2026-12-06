@@ -63,11 +63,6 @@ SPECS = (
     Spec("winter_min_soc", "Winter: Min. SoC", 5, 80, 1, PERCENTAGE),
     Spec("winter_target_soc", "Winter: Ziel-SoC (Netzladen)", 10, 100, 1, PERCENTAGE),
     Spec("winter_max_discharge_w", "Winter: Max. Entladeleistung", 0, 1200, 10, W),
-    # Reihenfolge (1 = zuerst)
-    Spec("prio_grid_charge", "Priorität: Netzladen", 1, 4, 1, None),
-    Spec("prio_winter", "Priorität: Winter-Netzladen", 1, 4, 1, None),
-    Spec("prio_surplus", "Priorität: Überschuss laden", 1, 4, 1, None),
-    Spec("prio_zero_export", "Priorität: Nulleinspeisung", 1, 4, 1, None),
 )
 
 

@@ -43,7 +43,7 @@ console.log(JSON.stringify(out));
 rng = random.Random(42)
 BOOLS = ["zero_export_on", "grid_charge_on", "winter_on", "winter_grid_charge_on", "soc_reserve_on",
          "max_soc_on", "deadband_on", "rate_limit_on", "idle_release_on", "wallbox_exclude_on",
-         "surplus_on", "pv_reserve_on", "wallbox_battery_first_on", "hoymiles_on"]
+         "surplus_on", "pv_reserve_on", "wallbox_battery_first_on", "hoymiles_on", "battery_priority_on"]
 
 
 def make_case():
@@ -56,8 +56,6 @@ def make_case():
     s.hoy_step_w = rng.choice([20.0, 50.0])
     s.target_grid_w = rng.choice([-30.0, 0.0, 20.0])
     s.wallbox_battery_w = rng.choice([0.0, 200.0])
-    for k in ctl.PRIO_KEYS:
-        setattr(s, f"prio_{k}", float(rng.randint(1, 4)))
     steps = []
     soc = rng.uniform(5, 100)
     for _ in range(80):
