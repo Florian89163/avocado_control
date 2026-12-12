@@ -17,6 +17,8 @@ assert [r.guess_role(o) for o in NUM] == want
 g = r.guess_roles(EN)
 assert len(g) == 9 and g["bat_charge"] == "Battery Charge"
 assert r.guess_role("irgendwas") is None
+# Solakon-Integration 2.0.0: Select-Optionen sind nur noch die Registerwerte (0 aus, 1 entladen, 3 laden)
+assert r.guess_roles(["0", "1", "3"]) == {"disabled": "0", "inv_discharge_pv": "1", "inv_charge_pv": "3"}
 # Geräte-Ladelimit automatisch finden (echte Solakon-ONE-Entitäten)
 SOLAKON = [
     ("number.solakon_one_minimaler_ladestand", "Minimaler Ladestand", "%"),
