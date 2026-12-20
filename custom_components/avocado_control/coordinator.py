@@ -93,6 +93,8 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.device_max_soc_entity: str | None = self.conf.get(CONF_MAX_SOC_NUMBER) or None
         self.device_max_soc_auto = False
         self._last_run: float | None = None
+        # Schalter „Steuerung durch Home Assistant“ (Solakon ≥ 2.0): in async_load am Gerät gesucht
+        self.ha_control_entity: str | None = None
         self._timeout_every = max(1, int(self.timeout / 2 / self.interval))
 
         # Zuordnung Rolle -> Optionsname der Solakon-Select-Entität
@@ -108,7 +110,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         return [
             r.key
             for r in ROLE_LIST
-            if r.key in self.role_options
+            if self.role_usable(r.key)
             and r.key != "disabled"
             and (not pi_only or r.pi_ok)
             and (direction is None or r.direction == direction)
@@ -120,6 +122,26 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         if wanted in pool:
             return wanted
         return pool[0] if pool else None
+
+    def role_usable(self, key: str) -> bool:
+        """Rolle zugeordnet und vom Fernsteuer-Select angeboten.
+
+        Solakon ≥ 2.0 bietet nur noch "0", "1", "3" an; früher zugeordnete Modi (5, 7, …) würden abgelehnt.
+        Solange der Select nicht lesbar ist (z. B. beim Start), gilt jede zugeordnete Rolle.
+        """
+        option = self.role_options.get(key)
+        if option is None:
+            return False
+        state = self.hass.states.get(self.conf[CONF_MODE_SELECT])
+        offered = state.attributes.get("options") if state is not None else None
+        return not offered or option in offered
+
+    def solakon_controls(self) -> bool:
+        """True, wenn die Solakon-Integration selbst steuert (Schalter „Steuerung durch Home Assistant“ an)."""
+        if not self.ha_control_entity:
+            return False
+        state = self.hass.states.get(self.ha_control_entity)
+        return state is not None and state.state == "on"
 
     @property
     def remote_active(self) -> bool:
@@ -150,6 +172,23 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             )
             candidates.append((ent.entity_id, text, unit))
         return pick_max_soc_entity(candidates)
+
+    def _detect_ha_control_switch(self) -> str | None:
+        """Schalter „Steuerung durch Home Assistant“ am Gerät des Fernsteuer-Selects suchen (Solakon ≥ 2.0)."""
+        from homeassistant.helpers import entity_registry as er
+
+        reg = er.async_get(self.hass)
+        select = reg.async_get(self.conf[CONF_MODE_SELECT])
+        if select is None or select.device_id is None:
+            return None
+        return next(
+            (
+                ent.entity_id
+                for ent in er.async_entries_for_device(reg, select.device_id)
+                if ent.domain == "switch" and (ent.unique_id or "").endswith("_home_assistant_control")
+            ),
+            None,
+        )
 
     def _device_sensors(self) -> list[tuple[str, str | None, str | None]]:
         """Sensoren am selben Gerät wie der Fernsteuer-Modus: (entity_id, Originalname, device_class)."""
@@ -198,6 +237,10 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             self.device_max_soc_auto = self.device_max_soc_entity is not None
             if self.device_max_soc_auto:
                 _LOGGER.info("Geräte-Ladelimit automatisch erkannt: %s", self.device_max_soc_entity)
+        try:
+            self.ha_control_entity = self._detect_ha_control_switch()
+        except Exception:  # noqa: BLE001 – Erkennung ist optional (Solakon < 2.0 hat den Schalter nicht)
+            _LOGGER.debug("Schalter „Steuerung durch Home Assistant“ nicht gefunden", exc_info=True)
         data = await self._store.async_load()
         if not data:
             return
@@ -284,6 +327,16 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self._cycle += 1
         await self._async_sync_device_max_soc()
 
+        if self.solakon_controls():
+            # Nichts schreiben, auch keine Freigabe: die Solakon-Integration schreibt dieselben Register
+            # bei jedem Abruf zurück. Danach Modus und Leistung neu setzen.
+            self.controller.reset()
+            self._last_run = None
+            self._last_option = self._last_power = None
+            self._was_active = False
+            self.active_role = None
+            return Decision(IDLE, 0.0, "Solakon: „Steuerung durch Home Assistant“ ist an – Regler pausiert")
+
         if not self.enabled:
             await self.async_release()
             self.controller.reset()
@@ -312,7 +365,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             self.controller.reset()
             self.controller.max_blocked = was_blocked
             self._last_run = None
-            if role is None or role.key not in self.role_options:
+            if role is None or not self.role_usable(role.key):
                 await self.async_release()
                 return Decision(IDLE, 0.0, "Manuell: Modus nicht zugeordnet")
             if role.direction is None:
