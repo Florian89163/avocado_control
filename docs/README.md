@@ -51,4 +51,4 @@ Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** �
 | 0.8.4 | Max. Ladeleistung, Netzladen- und manuelle Leistung auf 1200 W begrenzt (Grenze der Fernsteuer-Leistung) |
 | 0.9.0 | Hoymiles-Limit über Ahoy-DTU (MQTT): Akku voll → Festwert, Hoymiles hebt an, bevor der Akku angezapft wird |
 | 0.10.0 | Akku zuerst: Schalter, mit dem die ganze PV in den Akku geht, bis er voll ist (Haus aus dem Netz) |
-| 0.10.1 | Solakon ONE 2.x: nur vom Fernsteuer-Select angebotene Modi nutzen (sonst Ersatzmodus), Regler pausiert, solange „Steuerung durch Home Assistant“ an ist |
+| 0.2.0 | Solakon ONE 2.x: nur vom Fernsteuer-Select angebotene Modi nutzen und in den Modus-Auswahlen anzeigen (sonst Ersatzmodus), Regler pausiert, solange „Steuerung durch Home Assistant“ an ist |
