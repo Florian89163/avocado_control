@@ -42,7 +42,7 @@ EN = {"disabled": "Disabled", "inv_discharge_pv": "INV Discharge (PV Priority)",
       "grid_charge": "Grid Charge", "inv_discharge_ac": "INV Discharge (AC First)", "inv_charge_ac": "INV Charge (AC First)"}
 
 class State:
-    def __init__(self, s): self.state = s
+    def __init__(self, s, attributes=None): self.state = s; self.attributes = attributes or {}
 class Services:
     def __init__(self): self.calls = []; self.fail_mqtt = False
     async def async_call(self, domain, service, data, blocking=False):
@@ -51,7 +51,9 @@ class Services:
         self.calls.append((domain, service, data.get("option", data.get("value", data.get("payload")))))
 class Hass:
     def __init__(self, grid, soc): self.services = Services(); self.states = self; self._s = {"sensor.grid": grid, "sensor.soc": soc}
-    def get(self, eid): return State(str(self._s[eid]))
+    def get(self, eid):
+        v = self._s.get(eid)
+        return v if v is None or isinstance(v, State) else State(str(v))
 
 def make(grid=500, soc=50, roles=EN, extra=None):
     entry = types.SimpleNamespace(
@@ -216,4 +218,23 @@ d, calls = run(c); assert mq(calls) == ["200W"], calls                     # Fes
 # Persistenz: nach HA-Neustart gemerktes Limit -> bei Regler aus wird freigegeben
 c = make(soc=100, extra=HT); c.hoy_last_w = 120; c.enabled = False
 d, calls = run(c); assert mq(calls) == ["1200W"] and c.hoy_last_w is None, calls
+# Solakon ≥ 2.0: Select bietet nur "0", "1", "3" -> nicht angebotene Rollen werden übersprungen
+NUM = {"disabled": "0", "inv_discharge_pv": "1", "inv_charge_pv": "3", "bat_discharge": "5", "bat_charge": "7"}
+c = make(roles=NUM); c.hass._s["select.mode"] = State("0", {"options": ["0", "1", "3"]})
+c.settings.discharge_role = "bat_discharge"; d, calls = run(c)
+assert calls[0][2] == "1", calls                                           # Ersatz statt abgelehnter Option "5"
+assert c.available_roles(direction="discharge") == ["inv_discharge_pv"]
+c.settings.manual_on, c.settings.manual_role = True, "bat_charge"; d, calls = run(c)
+assert "nicht zugeordnet" in d.reason and calls[0][2] == "0", (d, calls)   # manuell: nicht angeboten -> Freigabe
+c = make(roles=NUM); c.hass._s["select.mode"] = State("0", {"options": ["0", "1", "3", "5", "7", "9", "11", "13", "15"]})
+c.settings.discharge_role = "bat_discharge"; d, calls = run(c); assert calls[0][2] == "5", calls   # Solakon 1.x: alles da
+c = make(roles=NUM); c.settings.discharge_role = "bat_discharge"; d, calls = run(c)
+assert calls[0][2] == "5", calls                                           # Select (noch) nicht lesbar: keine Filterung
+# Solakon-Schalter „Steuerung durch Home Assistant“ an -> nichts schreiben, auch keine Freigabe
+c = make(roles=NUM); c.ha_control_entity = "switch.ha_ctrl"; run(c)
+c.hass._s["switch.ha_ctrl"] = "on"; d, calls = run(c)
+assert calls == [] and d.command == "idle" and "pausiert" in d.reason, (d, calls)
+c.enabled = False; d, calls = run(c); assert calls == [], calls            # auch Regler aus schreibt nichts
+c.enabled = True; c.hass._s["switch.ha_ctrl"] = "off"; d, calls = run(c)
+assert calls[0][2] == "1" and calls[-1][2] == 480, calls                   # danach Modus + Leistung neu
 print("Coordinator-Tests OK")

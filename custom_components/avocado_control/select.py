@@ -37,18 +37,30 @@ class RoleSelect(AvocadoEntity, SelectEntity):
         self._key = key
         self._attr_name = name
         self._attr_icon = icon
-        roles = coordinator.available_roles(pi_only=pi_only, direction=direction)
-        if with_off and "disabled" in coordinator.role_options:
+        self._pi_only = pi_only
+        self._direction = direction
+        self._with_off = with_off
+
+    @property
+    def _roles(self) -> list[str]:
+        # Bei jedem Abruf neu: Solakon ≥ 2.0 bietet nicht mehr alle Modi an (siehe role_usable)
+        c = self.coordinator
+        roles = c.available_roles(pi_only=self._pi_only, direction=self._direction)
+        if self._with_off and c.role_usable("disabled"):
             roles = ["disabled", *roles]
-        self._roles = roles
-        self._attr_options = [ROLES[r].label for r in roles]
+        return roles
+
+    @property
+    def options(self) -> list[str]:
+        return [ROLES[r].label for r in self._roles]
 
     @property
     def current_option(self) -> str | None:
+        roles = self._roles
         wanted = getattr(self.coordinator.settings, self._key)
-        if wanted in self._roles:
+        if wanted in roles:
             return ROLES[wanted].label
-        return self._attr_options[0] if self._attr_options else None
+        return ROLES[roles[0]].label if roles else None
 
     async def async_select_option(self, option: str) -> None:
         setattr(self.coordinator.settings, self._key, LABEL_TO_KEY[option])
