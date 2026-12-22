@@ -172,6 +172,7 @@ Präfix `[Simulation] `, wenn Simulation an und Regler aktiv.
 |---|---|
 | Regler deaktiviert | Hauptschalter aus |
 | Messwerte nicht verfügbar – Fernsteuerung freigegeben | Netz- oder SoC-Sensor fehlt (Failsafe) |
+| Netzwert veraltet – Fernsteuerung freigegeben | Netzsensor hat sich über 120 s nicht gemeldet (Failsafe) |
 | Kein passender Solakon-Modus zugeordnet | für Laden/Entladen keine Option zugeordnet |
 | Netzladen bis X % | Netz- oder Winter-Netzladen |
 | Überschuss laden gestartet / Überschuss laden (AC) | AC-Laden aus Überschuss |

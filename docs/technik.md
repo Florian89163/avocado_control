@@ -23,7 +23,7 @@
 2. Regler aus → freigeben, zurücksetzen, fertig.
 3. Netz, SoC, Wallbox, Ist-Leistung, PV lesen (kW → W). Regelabweichung berechnen.
 4. Manueller Modus → eigener Zweig, fertig.
-5. Netz oder SoC fehlt → Failsafe (freigeben).
+5. Netz oder SoC fehlt, oder der Netzsensor hat sich seit 120 s nicht gemeldet → Failsafe (freigeben).
 6. `dt` aus der echten Zeit seit dem letzten Lauf (0,5 s … 3 × Intervall).
 7. `Controller.step(settings, netz, soc, uhrzeit, dt, wallbox, ist, pv)` → Entscheidung.
 8. PV-Zyklus geändert → speichern. Hinweise an den Status hängen.
