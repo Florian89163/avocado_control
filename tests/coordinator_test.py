@@ -25,7 +25,8 @@ mod("homeassistant.core", HomeAssistant=object)
 mod("homeassistant.helpers"); mod("homeassistant.helpers.storage", Store=Store)
 mod("homeassistant.helpers.update_coordinator", DataUpdateCoordinator=DUC)
 import datetime
-mod("homeassistant.util"); mod("homeassistant.util.dt", now=lambda: datetime.datetime(2026, 12, 4, 12, 0, 0))
+mod("homeassistant.util"); NOW = datetime.datetime(2026, 12, 4, 12, 0, 0, tzinfo=datetime.timezone.utc)
+mod("homeassistant.util.dt", now=lambda: NOW, utcnow=lambda: NOW)
 
 pkg_dir = Path(__file__).resolve().parents[1] / "custom_components"
 sys.path.insert(0, str(pkg_dir))
@@ -42,7 +43,9 @@ EN = {"disabled": "Disabled", "inv_discharge_pv": "INV Discharge (PV Priority)",
       "grid_charge": "Grid Charge", "inv_discharge_ac": "INV Discharge (AC First)", "inv_charge_ac": "INV Charge (AC First)"}
 
 class State:
-    def __init__(self, s, attributes=None): self.state = s; self.attributes = attributes or {}
+    def __init__(self, s, attributes=None, age=0):
+        self.state = s; self.attributes = attributes or {}
+        self.last_reported = NOW - datetime.timedelta(seconds=age)
 class Services:
     def __init__(self): self.calls = []; self.fail_mqtt = False
     async def async_call(self, domain, service, data, blocking=False):
@@ -237,4 +240,15 @@ assert calls == [] and d.command == "idle" and "pausiert" in d.reason, (d, calls
 c.enabled = False; d, calls = run(c); assert calls == [], calls            # auch Regler aus schreibt nichts
 c.enabled = True; c.hass._s["switch.ha_ctrl"] = "off"; d, calls = run(c)
 assert calls[0][2] == "1" and calls[-1][2] == 480, calls                   # danach Modus + Leistung neu
+# 21) Eingefrorener Netzsensor (#8): Wert seit über 120 s nicht gemeldet -> Failsafe, danach normal weiter
+c = make(); run(c)
+c.hass._s["sensor.grid"] = State("500", age=121); d, calls = run(c)
+assert d.command == "idle" and "veraltet" in d.reason and calls[0][2] == "Disabled", (d, calls)
+assert not c.remote_active
+d, calls = run(c); assert calls == [], calls                               # Freigabe nur einmal schreiben
+c.hass._s["sensor.grid"] = State("500", age=5); d, calls = run(c)
+assert d.command == "discharge" and calls[0][2] == EN["inv_discharge_pv"], (d, calls)
+for _ in range(40):                                                        # konstant, aber frisch gemeldet
+    d, _ = run(c); assert d.command == "discharge", d
+c.hass._s["sensor.grid"] = State("500", age=115); d, _ = run(c); assert d.command == "discharge", d
 print("Coordinator-Tests OK")
