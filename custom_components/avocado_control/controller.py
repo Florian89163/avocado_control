@@ -12,7 +12,8 @@ Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Priorität pro 
      Optional wird die Wallbox-Leistung vorher aus dem Netzwert herausgerechnet (Akku lädt nicht ins Auto).
   5. sonst Leerlauf (Gerät läuft autonom)
 Unabhängig davon (jeden Zyklus): Hoymiles-Limit. Akku nicht voll → volle Leistung. Akku voll → Festwert;
-Reicht die PV des Solakon nicht und er würde den Akku anzapfen, hebt der Hoymiles sein Limit schrittweise an.
+Reicht die PV des Solakon nicht und er würde den Akku anzapfen, oder bleibt Netzbezug übrig, hebt der Hoymiles
+sein Limit schrittweise an.
 """
 from __future__ import annotations
 
@@ -27,7 +28,8 @@ MAX_KI_DT = 0.8  # Schutz: ki*dt darf nie größer werden (Stabilität bei lange
 DEVICE_MAX_CHARGE_W = 1200.0  # AC-Ladegrenze des Solakon ONE
 RAMP_TOLERANCE_W = 15.0  # Ist-Ladeleistung so weit unter dem Sollwert = Gerät fährt noch hoch
 PV_PROBE_W = 50.0  # Akku voll + Wallbox: so viel über der gemessenen PV anfordern (PV ist dann abgeregelt)
-HOY_DRAW_TOL_W = 20.0  # Akku-Bezug (Abgabe − PV) darunter gilt als 0 → Hoymiles-Limit nicht anheben
+HOY_DRAW_TOL_W = 20.0  # Akku-Bezug (Abgabe − PV) bzw. Netzbezug darunter gilt als 0 → Hoymiles-Limit nicht anheben
+HOY_IMPORT_CYCLES = 12  # so lange muss Netzbezug anstehen, bis der Hoymiles anhebt (der Solakon hat Vorrang)
 PROBE_PAUSE_CYCLES = 12  # nach einer Probe, bei der die PV nicht mithielt, so viele Zyklen nicht erneut proben
 
 
@@ -169,6 +171,7 @@ class Controller:
         self._hoy_wait = 0  # Zyklen bis zur nächsten erlaubten Änderung
         self._hoy_since_raise = 0
         self._hoy_export_count = 0
+        self._hoy_import_count = 0
 
     def update_hoymiles(
         self, s: Settings, grid_raw: float, actual_w: float | None, pv_w: float | None
@@ -177,8 +180,9 @@ class Controller:
 
         Akku nicht voll: volle Leistung. Akku voll: Festwert. Der Solakon regelt den Rest (Nulleinspeisung).
         Reicht seine PV nicht (Abgabe > PV, er würde den Akku anzapfen), hebt der Hoymiles sein Limit um
-        je einen Schritt an. Zurück Richtung Festwert: bei dauernder Einspeisung (nach hoy_export_cycles)
-        und versuchsweise nach hoy_retry_cycles. Fehlen Ist- oder PV-Wert, bleibt das Limit stehen.
+        je einen Schritt an; ebenso, wenn der Solakon den Netzbezug nicht selbst deckt (z. B. an seiner
+        Leistungsgrenze) und er HOY_IMPORT_CYCLES lang ansteht. Zurück Richtung Festwert: bei dauernder
+        Einspeisung (nach hoy_export_cycles) und versuchsweise nach hoy_retry_cycles. Fehlen Ist- oder PV-Wert, bleibt das Limit stehen.
         """
         if not s.hoymiles_on:
             self.hoy_limit_w = None
@@ -187,15 +191,17 @@ class Controller:
         if not self.battery_full:
             self.hoy_limit_w = s.hoy_max_w
             self._hoy_was_full = False
-            self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = 0
+            self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = self._hoy_import_count = 0
             return
         if not self._hoy_was_full or self.hoy_limit_w is None:
             self._hoy_was_full = True  # gerade voll geworden: sofort auf den Festwert
             self.hoy_limit_w = base
-            self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = 0
+            self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = self._hoy_import_count = 0
         self.hoy_limit_w = min(self.hoy_limit_w, s.hoy_max_w)
         self._hoy_since_raise += 1
         self._hoy_export_count = self._hoy_export_count + 1 if grid_raw < -s.hoy_export_w else 0
+        grid_import = grid_raw - s.target_grid_w
+        self._hoy_import_count = self._hoy_import_count + 1 if grid_import > HOY_DRAW_TOL_W else 0
         if self._hoy_wait > 0:
             self._hoy_wait -= 1
             return
@@ -206,8 +212,11 @@ class Controller:
         draw = own - pv_w if actual_w is not None and pv_w is not None else None
         interval = max(1, round(s.hoy_interval_cycles))
         step = max(0.0, s.hoy_step_w)
-        if draw is not None and draw > HOY_DRAW_TOL_W and self.hoy_limit_w < s.hoy_max_w:
-            self.hoy_limit_w = min(s.hoy_max_w, self.hoy_limit_w + min(step, draw))
+        missing = draw or 0.0
+        if draw is not None and self._hoy_import_count >= HOY_IMPORT_CYCLES:
+            missing = max(missing, grid_import)
+        if missing > HOY_DRAW_TOL_W and self.hoy_limit_w < s.hoy_max_w:
+            self.hoy_limit_w = min(s.hoy_max_w, self.hoy_limit_w + min(step, missing))
             self._hoy_wait, self._hoy_since_raise, self._hoy_export_count = interval, 0, 0
         elif self.hoy_limit_w > base and (
             self._hoy_export_count >= s.hoy_export_cycles or self._hoy_since_raise >= s.hoy_retry_cycles

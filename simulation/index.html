@@ -122,7 +122,7 @@ function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function inWindow(h,a,b){if(a===b)return false;if(a<b)return h>=a&&h<b;return h>=a||h<b;}
 
 function Controller(){this.pvCycle=null;this.reset();}
-Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;this.sActive=false;this.sFull=false;this.pvLim=false;this.pvCap=null;this.bFull=false;this.wbPv=0;this.pw=0;this.maxBlocked=false;this.hoyLimit=null;this.hoyFull=false;this.hoyWait=0;this.hoySince=0;this.hoyExp=0;};
+Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;this.sActive=false;this.sFull=false;this.pvLim=false;this.pvCap=null;this.bFull=false;this.wbPv=0;this.pw=0;this.maxBlocked=false;this.hoyLimit=null;this.hoyFull=false;this.hoyWait=0;this.hoySince=0;this.hoyExp=0;this.hoyImp=0;};
 Controller.prototype.flow=function(){return this.cmd==='charge'?this.sp:this.cmd==='discharge'?-this.sp:0;};
 Controller.prototype.set=function(cmd,p,reason){this.cmd=cmd;this.sp=cmd==='idle'?0:p;return{cmd:cmd,p:Math.round(this.sp*10)/10,reason:reason};};
 // PV-Reserve – Port von Controller.update_pv_cycle: true = volle Entladung erlaubt
@@ -142,17 +142,19 @@ Controller.prototype.maxSocUpd=function(s,soc){
 Controller.prototype.hoymilesUpd=function(s,gridRaw,act,pv){
   if(!s.hoymiles_on){this.hoyLimit=null;return;}
   var base=Math.min(s.hoy_base_w,s.hoy_max_w);
-  if(!this.bFull){this.hoyLimit=s.hoy_max_w;this.hoyFull=false;this.hoyWait=this.hoySince=this.hoyExp=0;return;}
-  if(!this.hoyFull||this.hoyLimit===null){this.hoyFull=true;this.hoyLimit=base;this.hoyWait=this.hoySince=this.hoyExp=0;}
+  if(!this.bFull){this.hoyLimit=s.hoy_max_w;this.hoyFull=false;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;return;}
+  if(!this.hoyFull||this.hoyLimit===null){this.hoyFull=true;this.hoyLimit=base;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;}
   this.hoyLimit=Math.min(this.hoyLimit,s.hoy_max_w);
   this.hoySince++;
   this.hoyExp=gridRaw<-s.hoy_export_w?this.hoyExp+1:0;
+  var imp=gridRaw-s.target_grid_w;this.hoyImp=imp>20?this.hoyImp+1:0;
   if(this.hoyWait>0){this.hoyWait--;return;}
   var own=act!=null?Math.max(0,act):(this.cmd==='discharge'?this.sp:0);
   var draw=(act!=null&&pv!=null)?own-pv:null;
   var interval=Math.max(1,Math.round(s.hoy_interval_cycles)),step=Math.max(0,s.hoy_step_w);
-  if(draw!==null&&draw>20&&this.hoyLimit<s.hoy_max_w){
-    this.hoyLimit=Math.min(s.hoy_max_w,this.hoyLimit+Math.min(step,draw));this.hoyWait=interval;this.hoySince=0;this.hoyExp=0;
+  var miss=draw||0;if(draw!==null&&this.hoyImp>=12)miss=Math.max(miss,imp);
+  if(miss>20&&this.hoyLimit<s.hoy_max_w){
+    this.hoyLimit=Math.min(s.hoy_max_w,this.hoyLimit+Math.min(step,miss));this.hoyWait=interval;this.hoySince=0;this.hoyExp=0;
   }else if(this.hoyLimit>base&&(this.hoyExp>=s.hoy_export_cycles||this.hoySince>=s.hoy_retry_cycles)){
     this.hoyLimit=Math.max(base,this.hoyLimit-step);this.hoyWait=interval;this.hoySince=0;
   }
