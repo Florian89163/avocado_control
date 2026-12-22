@@ -293,14 +293,14 @@ class HoyPlant:
         self.out, self.limit, self.hoy, self.grid, self.draw = 0.0, s.hoy_max_w, 0.0, 0.0, 0.0
         self.grids, self.draws = [], []
 
-    def run(self, load, hoy_avail, pv_avail, cycles, soc=None):
+    def run(self, load, hoy_avail, pv_avail, cycles, soc=None, wallbox=None):
         soc = self.soc if soc is None else soc
         for _ in range(cycles):
             self.hoy = min(self.limit, hoy_avail)
             pv = min(pv_avail, self.out)
             self.draw = self.out - pv                       # > 0: Akku entlädt
-            self.grid = load - self.hoy - self.out
-            d = self.c.step(self.s, self.grid, soc, time(12, 0), 5, actual_w=self.out, pv_w=pv)
+            self.grid = load + (wallbox or 0.0) - self.hoy - self.out
+            d = self.c.step(self.s, self.grid, soc, time(12, 0), 5, wallbox_w=wallbox, actual_w=self.out, pv_w=pv)
             self.out = d.power_w if d.command == DISCHARGE else 0.0
             if self.c.hoy_limit_w is not None:
                 self.limit = self.c.hoy_limit_w
@@ -338,6 +338,23 @@ assert c4.hoy_limit_w == sh.hoy_base_w
 for _ in range(20):
     c4.step(sh, 300.0, 100.0, time(12, 0), 5, actual_w=None, pv_w=None)
 assert c4.hoy_limit_w == sh.hoy_base_w, c4.hoy_limit_w                         # ohne Ist/PV bleibt das Limit stehen
+# Netzbezug trotz ausreichender Solakon-PV (#9): der Solakon ist an seiner Grenze, der Hoymiles hebt an
+for winter, load, pv_avail in ((True, 1000, 600), (False, 2000, 1500)):
+    sn = Settings(); sn.hoymiles_on = True; sn.max_discharge_w = 1200
+    sn.winter_on, sn.winter_grid_charge_on, sn.winter_max_discharge_w = winter, False, 400
+    pn = HoyPlant(sn); pn.run(load, 1000, pv_avail, 200)
+    assert max(pn.grids[-80:]) <= 60, (winter, max(pn.grids[-80:]))             # kein nennenswerter Netzbezug mehr
+    assert min(pn.grids[-80:]) >= -sn.hoy_export_w, (winter, min(pn.grids[-80:]))  # und keine Einspeisung
+    lims = pn.c.hoy_limit_w
+    assert 550 <= lims <= 850, (winter, lims)
+    pn.run(300, 1000, pv_avail, 120)                                             # Last weg: Limit sinkt wieder
+    assert pn.c.hoy_limit_w <= 350 and pn.grid >= -sn.hoy_export_w - 1, (pn.c.hoy_limit_w, pn.grid)
+# ... kurze Lastspitze (30 s): Limit bleibt stehen
+pn = HoyPlant(sn); pn.run(300, 1000, 1500, 40); pn.run(3000, 1000, 1500, 6); pn.run(300, 1000, 1500, 20)
+assert pn.c.hoy_limit_w == sn.hoy_base_w, pn.c.hoy_limit_w
+# ... Auto lädt aus dem Netz, der Akku ist ausgenommen: der Hoymiles hilft mit
+pn = HoyPlant(sn); pn.run(300, 1000, 1500, 200, wallbox=4000)
+assert pn.c.hoy_limit_w >= 1000, pn.c.hoy_limit_w
 print("Hoymiles-Limit OK")
 
 # --- Akku zuerst -------------------------------------------------------------------------
