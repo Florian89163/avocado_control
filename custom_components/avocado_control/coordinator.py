@@ -32,6 +32,7 @@ from .const import (
     DEFAULT_INTERVAL,
     DEFAULT_TIMEOUT,
     DOMAIN,
+    GRID_STALE_S,
     HOY_REFRESH_S,
     STORE_VERSION,
 )
@@ -344,6 +345,12 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             return Decision(IDLE, 0.0, "Regler deaktiviert")
 
         grid = self._read(self.conf[CONF_GRID])
+        # last_reported statt last_changed: ein konstanter, aber frisch gemeldeter Wert ist gültig
+        grid_stale = grid is not None and (
+            dt_util.utcnow() - self.hass.states.get(self.conf[CONF_GRID]).last_reported
+        ) > timedelta(seconds=GRID_STALE_S)
+        if grid_stale:
+            grid = None
         soc = self._read(self.conf[CONF_SOC])
         wallbox = self._read_power_w(self.wallbox_entity) if self.wallbox_entity else None
         self.wallbox_w = wallbox
@@ -389,7 +396,8 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             await self.async_release()
             self.controller.reset()
             self._last_run = None
-            return Decision(IDLE, 0.0, "Messwerte nicht verfügbar – Fernsteuerung freigegeben")
+            cause = "Netzwert veraltet" if grid_stale else "Messwerte nicht verfügbar"
+            return Decision(IDLE, 0.0, f"{cause} – Fernsteuerung freigegeben")
 
         now_m = monotonic()
         dt = self.interval if self._last_run is None else now_m - self._last_run

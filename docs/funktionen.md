@@ -254,6 +254,7 @@ die Fernsteuerung mit 0 W.
 | Situation | Reaktion |
 |---|---|
 | Netz- oder SoC-Wert fehlt | Fernsteuerung freigeben, Regler zurücksetzen |
+| Netzsensor meldet sich länger als 120 s nicht (eingefroren) | wie fehlender Netzwert; weiter, sobald er wieder meldet |
 | Regler aus / Simulation an / Integration entladen | Freigeben, Geräte-Ladelimit wiederherstellen |
 | Kein passender Solakon-Modus zugeordnet | Freigeben |
 | Wallbox-, Ist- oder PV-Wert fehlt | kein Failsafe; die jeweilige Funktion pausiert sicher, Hinweis im Status |

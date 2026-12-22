@@ -184,6 +184,17 @@ assert d.power_w == 0 and "PV-Leistung fehlt" in d.reason, d
 c.hass._s["sensor.soc"] = 65; d, calls = run(c)
 assert c.controller.pv_cycle is True and not c.controller.pv_reserve_limited, d
 c = make(grid=600, soc=40, extra={"pv_power_entity": ""}); assert c.pv_entity is None
+# 18b) Eingefrorener Netzsensor (#8): Wert seit über 120 s nicht gemeldet -> Failsafe, danach normal weiter
+c = make(); run(c)
+c.hass._s["sensor.grid"] = State("500", age=121); d, calls = run(c)
+assert d.command == "idle" and "veraltet" in d.reason and calls[0][2] == "Disabled", (d, calls)
+assert not c.remote_active
+d, calls = run(c); assert calls == [], calls                               # Freigabe nur einmal schreiben
+c.hass._s["sensor.grid"] = State("500", age=5); d, calls = run(c)
+assert d.command == "discharge" and calls[0][2] == EN["inv_discharge_pv"], (d, calls)
+for _ in range(40):                                                        # konstant, aber frisch gemeldet
+    d, _ = run(c); assert d.command == "discharge", d
+c.hass._s["sensor.grid"] = State("500", age=115); d, _ = run(c); assert d.command == "discharge", d
 # 19) Hoymiles-Limit per MQTT (Ahoy): nur bei Änderung, Freigabe = volles Limit, Simulation schreibt nichts
 HT = {"hoymiles_limit_topic": "HM800/ctrl/limit/0"}
 mq = lambda calls: [x[2] for x in calls if x[0] == "mqtt"]
@@ -240,15 +251,4 @@ assert calls == [] and d.command == "idle" and "pausiert" in d.reason, (d, calls
 c.enabled = False; d, calls = run(c); assert calls == [], calls            # auch Regler aus schreibt nichts
 c.enabled = True; c.hass._s["switch.ha_ctrl"] = "off"; d, calls = run(c)
 assert calls[0][2] == "1" and calls[-1][2] == 480, calls                   # danach Modus + Leistung neu
-# 21) Eingefrorener Netzsensor (#8): Wert seit über 120 s nicht gemeldet -> Failsafe, danach normal weiter
-c = make(); run(c)
-c.hass._s["sensor.grid"] = State("500", age=121); d, calls = run(c)
-assert d.command == "idle" and "veraltet" in d.reason and calls[0][2] == "Disabled", (d, calls)
-assert not c.remote_active
-d, calls = run(c); assert calls == [], calls                               # Freigabe nur einmal schreiben
-c.hass._s["sensor.grid"] = State("500", age=5); d, calls = run(c)
-assert d.command == "discharge" and calls[0][2] == EN["inv_discharge_pv"], (d, calls)
-for _ in range(40):                                                        # konstant, aber frisch gemeldet
-    d, _ = run(c); assert d.command == "discharge", d
-c.hass._s["sensor.grid"] = State("500", age=115); d, _ = run(c); assert d.command == "discharge", d
 print("Coordinator-Tests OK")

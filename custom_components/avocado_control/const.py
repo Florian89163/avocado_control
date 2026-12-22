@@ -31,5 +31,6 @@ DEFAULT_INTERVAL = 5
 DEFAULT_TIMEOUT = 120
 
 HOY_REFRESH_S = 300  # Limit alle 5 min erneut senden (nicht-persistentes Limit geht beim Neustart des Hoymiles verloren)
+GRID_STALE_S = 120  # so lange darf der Netzsensor schweigen, danach gilt sein Wert als fehlend (Failsafe)
 
 STORE_VERSION = 1
