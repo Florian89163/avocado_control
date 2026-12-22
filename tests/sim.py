@@ -231,6 +231,20 @@ d, c = pv_run(s, 600, 400, 3, soc=10, c=c)
 assert c.pv_cycle is False and d.command == IDLE, d
 d, c = pv_run(s, 600, 400, 60, soc=20, c=c)
 assert c.pv_reserve_limited and d.power_w <= 350, d
+# Kein Pendeln an der Reserve (#5): der SoC springt unter Last 26 -> 25 -> 26 %, die PV-Abgabe läuft durch
+s5 = Settings(); s5.pv_reserve_on = True; s5.pv_reserve_soc = 35; s5.min_soc = 25; s5.soc_hysteresis = 1
+d, c5 = pv_run(s5, 600, 220, 3, soc=26)
+for soc in (25, 26, 25, 26, 25):
+    d, c5 = pv_run(s5, 600, 220, 5, soc=soc, c=c5)
+    assert d.command == DISCHARGE and 0 < d.power_w <= 170, (soc, d)
+# ... fällt er trotzdem weiter, lädt die ganze PV den Akku, bis Reserve + Hysterese erreicht ist
+for soc, cmd in ((24, IDLE), (25, IDLE), (26, DISCHARGE)):
+    d, c5 = pv_run(s5, 600, 220, 5, soc=soc, c=c5)
+    assert d.command == cmd, (soc, d)
+# ... ohne PV-Reserve sperrt die SoC-Reserve weiterhin sofort
+s5.pv_reserve_on = False
+d, c5 = pv_run(s5, 600, 220, 1, soc=25, c=c5)
+assert d.command == IDLE and c5.soc_blocked, d
 # Nachts (keine PV) und ohne PV-Wert: keine Entladung
 d, c = pv_run(s, 600, 0, 20, soc=20, c=c)
 assert d.power_w == 0, d
