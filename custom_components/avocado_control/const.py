@@ -30,6 +30,7 @@ CONF_TIMEOUT = "timeout"
 DEFAULT_INTERVAL = 5
 DEFAULT_TIMEOUT = 120
 
+MODE_LOST_CYCLES = 3  # so viele Zyklen darf der gelesene Modus abweichen (Anzeige hinkt nach), dann neu setzen
 HOY_REFRESH_S = 300  # Limit alle 5 min erneut senden (nicht-persistentes Limit geht beim Neustart des Hoymiles verloren)
 
 STORE_VERSION = 1

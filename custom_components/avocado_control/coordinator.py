@@ -33,6 +33,7 @@ from .const import (
     DEFAULT_TIMEOUT,
     DOMAIN,
     HOY_REFRESH_S,
+    MODE_LOST_CYCLES,
     STORE_VERSION,
 )
 from .controller import CHARGE, DISCHARGE, IDLE, Controller, Decision, Settings
@@ -67,6 +68,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self._store: Store = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self._last_option: str | None = None
         self._last_power: int | None = None
+        self._mode_lost = 0  # Zyklen in Folge, in denen das Gerät nicht den geschriebenen Modus meldet
         self._was_active = False
         self.active_role: str | None = None
         self.grid_w: float | None = None
@@ -532,6 +534,20 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             self.active_role = role
         if option is None:
             return
+
+        # Gerät hat den Modus von selbst verlassen (z. B. Neustart): Modus, Timeout und Leistung neu schreiben
+        state = self.hass.states.get(self.conf[CONF_MODE_SELECT])
+        lost = (
+            d.command != IDLE
+            and option == self._last_option
+            and state is not None
+            and state.state not in (option, STATE_UNAVAILABLE, STATE_UNKNOWN)
+        )
+        self._mode_lost = self._mode_lost + 1 if lost else 0
+        if self._mode_lost >= MODE_LOST_CYCLES:
+            _LOGGER.warning("Fernsteuer-Modus am Gerät ist %s statt %s – wird neu gesetzt", state.state, option)
+            self._mode_lost = 0
+            self._last_option = None
 
         if option != self._last_option:
             # Reihenfolge laut Community: erst Modus + Timeout, dann Leistung
