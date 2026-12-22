@@ -276,6 +276,7 @@ class Controller:
         """actual_w: Ist-Leistung des Solakon am Netzanschluss (+ Abgabe, − AC-Laden), für Überschuss laden.
         pv_w: PV-Leistung des Solakon (DC-Eingang), für die PV-Reserve."""
         self.update_max_soc(s, soc)
+        pv_only = s.pv_reserve_on and self.pv_cycle is False  # Schonbetrieb lief schon vor diesem Zyklus
         full_cycle = self.update_pv_cycle(s, soc)
         self.pv_reserve_limited = False
         self.pv_reserve_cap_w = None
@@ -358,7 +359,9 @@ class Controller:
             extra = _clamp(pv_out - house_need, 0.0, self.wallbox_excluded_w)
             grid_w += extra
             self.wallbox_pv_w = round(extra, 1)
-        return self._zero_export(s, grid_w, soc, min_soc, max_discharge, dt)
+        # Im Schonbetrieb erst eine Hysterese tiefer sperren: der SoC springt mit der Last um 1 %, sonst Pendeln
+        stop_soc = min_soc - s.soc_hysteresis if pv_only else min_soc
+        return self._zero_export(s, grid_w, soc, min_soc, stop_soc, max_discharge, dt)
 
     # ------------------------------------------------------------------ Netzladen
     def _grid_charge(self, s: Settings, soc: float, target: float) -> Decision | None:
@@ -451,6 +454,7 @@ class Controller:
         grid_w: float,
         soc: float,
         min_soc: float,
+        stop_soc: float,
         max_discharge: float,
         dt: float,
     ) -> Decision:
@@ -465,7 +469,7 @@ class Controller:
         elif self.soc_blocked:
             if soc >= min_soc + s.soc_hysteresis:
                 self.soc_blocked = False
-        elif soc <= min_soc:
+        elif soc <= stop_soc:
             self.soc_blocked = True
         if self.soc_blocked:
             return self._set(IDLE, 0.0, f"SoC-Reserve ({min_soc:.0f} %) erreicht")
