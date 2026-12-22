@@ -79,6 +79,7 @@ Wert hinaus bezieht.
 
 Schalter *SoC-Reserve beachten* (Standard an). Bei SoC ≤ *Min. SoC* (im Winter: *Winter: Min. SoC*)
 stoppt die Entladung; wieder frei ab Min. SoC + *SoC-Hysterese*. Binärsensor *SoC-Reserve greift*.
+Im Schonbetrieb der [PV-Reserve](#5-pv-reserve-akku-schonen) liegt die Sperre eine Hysterese tiefer.
 Laden (Netz, Überschuss, PV) ist davon nicht betroffen.
 
 ## 5. PV-Reserve (Akku schonen)
@@ -93,12 +94,14 @@ SoC ─┬─ 100 %
      ├─ 60 %  ← Zyklus-Schwelle: ab hier wieder „voll“
      │      Schonbetrieb: nur PV − Ladereserve abgeben
      ├─ 28 %  ← SoC-Reserve: hier endet der volle Zyklus
-     │      gesperrt (SoC-Reserve)
+     │      gesperrt, bis Reserve + Hysterese erreicht ist; im Schonbetrieb erst ab Reserve − Hysterese
      └─ 0 %
 ```
 
 - **Schonbetrieb**: Entladeleistung höchstens `PV − Ladereserve` (Standard 50 W). Der Akku liefert damit
   nichts, die PV deckt das Haus, mindestens die Ladereserve lädt den Akku.
+- **SoC-Reserve im Schonbetrieb**: sperrt erst bei *Min. SoC* − *SoC-Hysterese* (frei wie sonst ab
+  Min. SoC + Hysterese), weil der angezeigte SoC mit der Last um 1 % springt und der Regler sonst pendelt.
 - **Zustand** (`entladezyklus` am Schalter: *voll* / *nur PV*): wird immer mitgeführt (auch bei
   ausgeschaltetem Schalter) und gespeichert. Nach einer Neuinstallation ist er „nur PV“, bis die Schwelle
   einmal erreicht wird.

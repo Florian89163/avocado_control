@@ -160,7 +160,7 @@ Controller.prototype.hoymilesUpd=function(s,gridRaw,act,pv){
 function wallboxShare(s,wb){return (s.wallbox_exclude_on&&wb!=null)?Math.max(0,wb-Math.max(0,s.wallbox_battery_w)):0;}
 Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
   this.maxSocUpd(s,soc);
-  var d,raw=grid,full=this.pvCycleUpd(s,soc);this.pvLim=false;this.pvCap=null;
+  var d,raw=grid,pvOnly=s.pv_reserve_on&&this.pvCycle===false,full=this.pvCycleUpd(s,soc);this.pvLim=false;this.pvCap=null;
   this.exc=wallboxShare(s,wb);grid-=this.exc;this.wbPv=0;
   // Akku zuerst (Port): Voll-Erkennung mit Hysterese (Ladeziel: Softstop bzw. 100 %)
   var fullT=s.max_soc_on?s.max_soc:100;
@@ -182,7 +182,7 @@ Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
     var pout;if(pv<own-15){this.pw=12;pout=pv;}else if(this.pw>0){this.pw--;pout=pv;}else pout=pv+50;pout=Math.min(pout,maxD);
     var extra=clamp(pout-need,0,this.exc);grid+=extra;this.wbPv=Math.round(extra*10)/10;
   }
-  return this.zero(s,grid,soc,minSoc,maxD,dt);
+  return this.zero(s,grid,soc,minSoc,pvOnly?minSoc-s.soc_hysteresis:minSoc,maxD,dt);
 };
 // Überschuss laden (AC) – Port von Controller._surplus
 Controller.prototype.surplus=function(s,grid,soc,act){
@@ -220,11 +220,11 @@ Controller.prototype.gridCharge=function(s,soc,target){
   return this.set('charge',Math.round(Math.min(s.grid_charge_power_w,s.max_charge_w,1200)),'Netzladen bis '+Math.round(target)+' %');
 };
 Controller.prototype.rs=function(t){if(this.pvLim)t+=" – PV-Reserve: max. "+Math.round(this.pvCap)+" W (nur PV)";if(this.wbPv>0)t+=" – Akku voll: PV an die Wallbox";return t;};
-Controller.prototype.zero=function(s,grid,soc,minSoc,maxD,dt){
+Controller.prototype.zero=function(s,grid,soc,minSoc,stopSoc,maxD,dt){
   if(this.cmd==='charge'){grid-=this.flow();this.cmd='idle';this.sp=0;}
   if(!s.soc_reserve_on)this.blocked=false;
   else if(this.blocked){if(soc>=minSoc+s.soc_hysteresis)this.blocked=false;}
-  else if(soc<=minSoc)this.blocked=true;
+  else if(soc<=stopSoc)this.blocked=true;
   if(this.blocked)return this.set('idle',0,'SoC-Reserve ('+Math.round(minSoc)+' %) erreicht');
   var e=grid-s.target_grid_w;
   if(this.cmd!=='discharge'){
