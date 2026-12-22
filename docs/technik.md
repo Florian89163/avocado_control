@@ -41,7 +41,8 @@ update_max_soc → update_pv_cycle → Wallbox-Anteil abziehen → „Akku voll�
 ## Schreiben ins Gerät
 
 Reihenfolge (Community-Erfahrung mit dem Solakon):
-1. **Modus** (Select) – nur bei Änderung.
+1. **Modus** (Select) – nur bei Änderung, oder wenn das Gerät während der Steuerung 3 Zyklen lang einen
+   anderen Modus meldet (z. B. nach einem Neustart). Dann folgen auch Timeout und Leistung neu.
 2. **Timeout** (Number) direkt danach, dann 1 s warten.
 3. **Leistung** (Number) – nur bei Änderung (gerundet auf W).
 

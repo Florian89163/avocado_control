@@ -257,6 +257,7 @@ die Fernsteuerung mit 0 W.
 | Regler aus / Simulation an / Integration entladen | Freigeben, Geräte-Ladelimit wiederherstellen |
 | Kein passender Solakon-Modus zugeordnet | Freigeben |
 | Wallbox-, Ist- oder PV-Wert fehlt | kein Failsafe; die jeweilige Funktion pausiert sicher, Hinweis im Status |
+| Gerät verlässt den Fernsteuer-Modus von selbst | nach 3 Zyklen werden Modus, Timeout und Leistung neu gesetzt (Warnung im Log) |
 | HA hängt / stürzt ab | Fernsteuer-Timeout des Geräts (Standard 120 s) läuft ab; der Regler erneuert ihn alle Timeout/2 |
 
 ## 16. Bewusst nicht umgesetzt
