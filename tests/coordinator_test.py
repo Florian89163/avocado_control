@@ -237,4 +237,25 @@ assert calls == [] and d.command == "idle" and "pausiert" in d.reason, (d, calls
 c.enabled = False; d, calls = run(c); assert calls == [], calls            # auch Regler aus schreibt nichts
 c.enabled = True; c.hass._s["switch.ha_ctrl"] = "off"; d, calls = run(c)
 assert calls[0][2] == "1" and calls[-1][2] == 480, calls                   # danach Modus + Leistung neu
+# 20) Gerät verliert den Modus von selbst (#6): nach 3 Zyklen Modus, Timeout und Leistung neu, nicht früher
+OPTS = {"options": list(EN.values())}
+c = make(); run(c)
+c.hass._s["select.mode"] = State(EN["inv_discharge_pv"], OPTS)
+for _ in range(5):
+    d, calls = run(c); assert not any(x[0] == "select" for x in calls), calls   # Modus stimmt: nicht schreiben
+c.hass._s["select.mode"] = State("Disabled", OPTS)
+for _ in range(2):
+    d, calls = run(c); assert not any(x[0] == "select" for x in calls), calls   # Anzeige darf kurz nachhinken
+d, calls = run(c)
+assert calls == [("select", "select_option", EN["inv_discharge_pv"]), ("number", "set_value", 120),
+                 ("number", "set_value", round(d.power_w))], calls
+for lost in ("unavailable", "unknown"):
+    c.hass._s["select.mode"] = State(lost)
+    for _ in range(5):
+        d, calls = run(c); assert not any(x[0] == "select" for x in calls), (lost, calls)   # nicht lesbar: kein Verlust
+# ... im Leerlauf (Fernsteuerung freigegeben) bleibt ein fremder Modus unangetastet
+c = make(grid=0); c.settings.zero_export_on = False; run(c)
+c.hass._s["select.mode"] = State(EN["bat_charge"], OPTS)
+for _ in range(5):
+    d, calls = run(c); assert calls == [], calls
 print("Coordinator-Tests OK")
