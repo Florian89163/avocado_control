@@ -206,6 +206,9 @@ Ziel: Der Avocado hat Vorrang und ist der feine Regler, der Hoymiles bekommt nur
 - **Reicht die Avocado-PV nicht** (Abgabe > PV, er würde den Akku anzapfen): Der Hoymiles hebt sein Limit
   in Schritten (*Schrittweite*, Standard 50 W) an, mit Mindestabstand *Abstand zwischen Änderungen*
   (Standard 3 Zyklen, der Hoymiles ist träge).
+- **Bleibt Netzbezug übrig**, obwohl die Avocado-PV reicht (Avocado an der *Max. Entladeleistung* bzw. am
+  Winter-Limit, oder das Auto lädt und ist vom Akku ausgenommen): Steht der Bezug 12 Zyklen lang mehr als 20 W
+  über dem *Ziel-Netzwert*, hebt der Hoymiles sein Limit genauso schrittweise an.
 - **Zurück Richtung Festwert:** Speist der Hoymiles länger als *max. Einspeisedauer* (Standard 6 Zyklen) mehr
   als die *Einspeise-Toleranz* (50 W) ein, wird das Limit schrittweise gesenkt. Zusätzlich eine Probe nach
   *Rückweg-Probe* Zyklen (Standard 60): Bei voller, abgeregelter PV ist nicht erkennbar, wie viel möglich wäre.

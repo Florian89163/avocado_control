@@ -343,7 +343,8 @@ for winter, load, pv_avail in ((True, 1000, 600), (False, 2000, 1500)):
     sn = Settings(); sn.hoymiles_on = True; sn.max_discharge_w = 1200
     sn.winter_on, sn.winter_grid_charge_on, sn.winter_max_discharge_w = winter, False, 400
     pn = HoyPlant(sn); pn.run(load, 1000, pv_avail, 200)
-    assert max(pn.grids[-80:]) <= 60, (winter, max(pn.grids[-80:]))             # kein nennenswerter Netzbezug mehr
+    # höchstens Ziel + ein Schritt (Rückweg-Probe): kein nennenswerter Netzbezug mehr
+    assert max(pn.grids[-80:]) <= sn.target_grid_w + sn.hoy_step_w + 20, (winter, max(pn.grids[-80:]))
     assert min(pn.grids[-80:]) >= -sn.hoy_export_w, (winter, min(pn.grids[-80:]))  # und keine Einspeisung
     lims = pn.c.hoy_limit_w
     assert 550 <= lims <= 850, (winter, lims)

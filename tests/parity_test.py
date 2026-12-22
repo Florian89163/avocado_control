@@ -68,6 +68,9 @@ def make_case():
             "act": rng.choice([None, rng.uniform(-1200, 800)]),
             "pv": rng.choice([None, rng.uniform(0, 1500)]),
         })
+    # Dauerhafter Netzbezug bei vollem Akku (Hoymiles-Anhebung): kommt in reinen Zufallswerten nicht vor
+    grid = rng.uniform(0, 900)
+    steps += [{"grid": grid, "soc": 100.0, "hour": 12.0, "wb": None, "act": 400.0, "pv": 400.0}] * 30
     return s, steps
 
 
