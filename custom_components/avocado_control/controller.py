@@ -1,7 +1,8 @@
 """Reine Regelungslogik für den Avocado 22 Pro – ohne Home-Assistant-Abhängigkeiten.
 
 Alle Leistungen in Watt. Netzleistung: positiv = Bezug, negativ = Einspeisung.
-Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Priorität pro Zyklus:
+Jede Funktion hat einen eigenen Schalter in den Settings (*_on). Der Frostschutz (update_frost) geht allem vor,
+auch dem manuellen Modus; der Coordinator prüft ihn vor step(). Priorität pro Zyklus:
   1. Netzladen (dauerhaft, bis Ziel-SoC)
   2. Winter: Netzladen im Zeitfenster (bis Winter-Ziel-SoC)
   3. Überschuss laden (AC): bei Einspeisung den Überschuss (z. B. Hoymiles an der Steckdose) in den
@@ -51,6 +52,7 @@ class Settings:
     pv_reserve_on: bool = False  # PV-Reserve: unter der Zyklus-Schwelle nur PV weitergeben (Akku schonen)
     wallbox_battery_first_on: bool = False  # Wallbox lädt: Solarstrom erst in den Akku, bei vollem Akku PV ans Auto
     battery_priority_on: bool = False  # Akku zuerst: nicht entladen, alle PV in den Akku, bis er voll ist
+    frost_on: bool = True  # Frostschutz: bei kalten Zellen Fernsteuerung freigeben, nicht laden
     hoymiles_on: bool = False  # Hoymiles (Ahoy-DTU) per Limit führen: Akku voll → Festwert, sonst voll
     # --- Solakon-Modi je Funktion + manueller Modus ------------------------
     discharge_role: str = "inv_discharge_pv"  # Modus für die Nulleinspeisung
@@ -97,6 +99,9 @@ class Settings:
     winter_max_discharge_w: float = 600.0
     winter_window_start: time = time(1, 0)
     winter_window_end: time = time(5, 0)
+    # --- Frostschutz (kälteste Zelle, °C) ------------------------------------
+    frost_below_c: float = 2.0  # darunter freigeben (Empfehlung der Solakon-Integration)
+    frost_resume_c: float = 5.0  # ab hier wieder regeln
 
     def to_dict(self) -> dict:
         out = {}
@@ -147,6 +152,7 @@ class Controller:
         # Entladezyklus der PV-Reserve: True = voll entladen erlaubt, False = nur PV, None = unbekannt.
         # Bewusst nicht in reset(): beschreibt den Akku, nicht den Regelkreis (wird persistiert).
         self.pv_cycle: bool | None = None
+        self.frost_active = False  # ebenfalls nicht in reset(): sonst ginge die Hysterese verloren
         self.reset()
 
     def reset(self) -> None:
@@ -238,6 +244,15 @@ class Controller:
         elif self.pv_cycle is None:
             self.pv_cycle = False
         return self.pv_cycle or not s.pv_reserve_on
+
+    def update_frost(self, s: Settings, temp_c: float | None) -> bool:
+        """Frostschutz mit Hysterese nachführen; True = Fernsteuerung freigeben. Ohne Messwert bleibt der Zustand."""
+        if not s.frost_on:
+            self.frost_active = False
+        elif temp_c is not None:
+            limit = max(s.frost_below_c, s.frost_resume_c) if self.frost_active else s.frost_below_c
+            self.frost_active = temp_c < limit
+        return self.frost_active
 
     def update_max_soc(self, s: Settings, soc: float) -> bool:
         """Max-SoC-Sperre mit Hysterese aktualisieren; True = Laden gesperrt."""

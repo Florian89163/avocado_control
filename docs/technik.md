@@ -22,7 +22,8 @@
 1. Geräte-Max-SoC abgleichen (setzen bzw. wiederherstellen).
 2. Regler aus → freigeben, zurücksetzen, fertig.
 3. Netz, SoC, Wallbox, Ist-Leistung, PV lesen (kW → W). Regelabweichung berechnen.
-4. Manueller Modus → eigener Zweig, fertig.
+4. Frostschutz greift → freigeben, fertig (Schwellen mit Hysterese in `Controller.update_frost`).
+   Manueller Modus → eigener Zweig, fertig.
 5. Netz oder SoC fehlt, oder der Netzsensor hat sich seit 120 s nicht gemeldet → Failsafe (freigeben).
 6. `dt` aus der echten Zeit seit dem letzten Lauf (0,5 s … 3 × Intervall).
 7. `Controller.step(settings, netz, soc, uhrzeit, dt, wallbox, ist, pv)` → Entscheidung.
@@ -66,6 +67,7 @@ Gesucht wird unter den Entitäten des Geräts, zu dem der Fernsteuer-Modus-Selec
 | Geräte-Ladelimit | Number in %, Name mit „max“, ohne „min/netz/grid“, bevorzugt mit „SoC/Ladestand“ | keine |
 | Ist-Leistung | Sensor `device_class: power`, Originalname genau „Leistung“/„Power“ … | keine |
 | PV-Leistung | Sensor `device_class: power`, Originalname „PV Leistung“/„PV Power“ … | keine |
+| Kälteste Zelle | Sensor mit Schlüssel `bms1_min_temp` der Solakon-Integration (Unique-ID) | – |
 
 Im Options-Flow fest gewählte Entitäten haben Vorrang.
 
@@ -89,6 +91,7 @@ Nur eine Instanz möglich.
 - Überschuss laden: nur echte Einspeisung (ohne Wallbox-Abzug, außer „Akku zuerst“), beim Hochfahren nur
   senken, unter Mindestleistung 0, ohne Ist-Leistung kein Laden, AC-Grenze 1200 W.
 - PV-Reserve ohne PV-Wert: keine Entladung.
+- Frostschutz geht allem vor, auch dem manuellen Modus; ohne Messwert bleibt der letzte Zustand.
 
 ## Tests
 

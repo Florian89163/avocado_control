@@ -16,6 +16,7 @@ from .const import (
     CONF_HOY_TOPIC,
     CONF_INTERVAL,
     CONF_MAX_SOC_NUMBER,
+    CONF_MIN_TEMP,
     CONF_MODE_SELECT,
     CONF_OPT_PREFIX,
     CONF_POWER_NUMBER,
@@ -103,7 +104,9 @@ class AvocadoConfigFlow(ConfigFlow, domain=DOMAIN):
 class AvocadoOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            entity_keys = (CONF_MAX_SOC_NUMBER, CONF_WALLBOX, CONF_ACTUAL_POWER, CONF_PV_POWER, CONF_HOY_TOPIC)
+            entity_keys = (
+                CONF_MAX_SOC_NUMBER, CONF_WALLBOX, CONF_ACTUAL_POWER, CONF_PV_POWER, CONF_MIN_TEMP, CONF_HOY_TOPIC
+            )
             data = {k: int(v) for k, v in user_input.items() if k not in entity_keys}
             # Immer speichern: leer ("") = automatisch erkennen. Überschreibt auch einen Wert aus
             # älteren Versionen, in denen das Feld noch in der Einrichtung stand.
@@ -111,6 +114,7 @@ class AvocadoOptionsFlow(OptionsFlow):
             data[CONF_WALLBOX] = user_input.get(CONF_WALLBOX) or ""  # leer = keine Wallbox
             data[CONF_ACTUAL_POWER] = user_input.get(CONF_ACTUAL_POWER) or ""  # leer = automatisch
             data[CONF_PV_POWER] = user_input.get(CONF_PV_POWER) or ""  # leer = automatisch
+            data[CONF_MIN_TEMP] = user_input.get(CONF_MIN_TEMP) or ""  # leer = automatisch
             data[CONF_HOY_TOPIC] = str(user_input.get(CONF_HOY_TOPIC) or "").strip()  # leer = keine Hoymiles-Anbindung
             return self.async_create_entry(data=data)
         opts = self.config_entry.options
@@ -155,6 +159,10 @@ class AvocadoOptionsFlow(OptionsFlow):
                     CONF_PV_POWER,
                     description={"suggested_value": self._current(CONF_PV_POWER)},
                 ): _entity("sensor", "power"),
+                vol.Optional(
+                    CONF_MIN_TEMP,
+                    description={"suggested_value": self._current(CONF_MIN_TEMP)},
+                ): _entity("sensor", "temperature"),
                 vol.Optional(
                     CONF_HOY_TOPIC,
                     description={"suggested_value": self._current(CONF_HOY_TOPIC)},

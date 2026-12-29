@@ -173,6 +173,13 @@ views:
         state: 'off'
     - type: markdown
       text_only: true
+      content: <ha-alert alert-type="warning" title="Frostschutz">Der Akku ist zu kalt – der Solakon läuft autonom.</ha-alert>
+      visibility:
+      - condition: state
+        entity: binary_sensor.avocado_frost_active
+        state: 'on'
+    - type: markdown
+      text_only: true
       content: <ha-alert alert-type="warning">Batterie kalt ({{ states('sensor.BATTERIE_TEMPERATUR') }} °C) – das BMS drosselt.</ha-alert>
       visibility:
       - condition: numeric_state
@@ -716,6 +723,40 @@ views:
         state: 'on'
       - condition: state
         entity: switch.avocado_winter_grid_charge_on
+        state: 'on'
+    - type: tile
+      entity: switch.avocado_frost_on
+      name: Frostschutz
+      features_position: inline
+      features:
+      - type: toggle
+      grid_options:
+        columns: 12
+    - type: tile
+      entity: number.avocado_frost_below_c
+      name: Freigabe unter
+      icon: mdi:snowflake-alert
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+      visibility:
+      - condition: state
+        entity: switch.avocado_frost_on
+        state: 'on'
+    - type: tile
+      entity: number.avocado_frost_resume_c
+      name: Wieder regeln ab
+      icon: mdi:thermometer-check
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 6
+      visibility:
+      - condition: state
+        entity: switch.avocado_frost_on
         state: 'on'
 - title: Verlauf
   path: verlauf

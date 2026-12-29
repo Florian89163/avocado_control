@@ -32,6 +32,8 @@ async def async_setup_entry(
                  lambda c: c.controller.max_blocked),
             Flag(c, "grid_charge_done", "Ziel-SoC beim Netzladen erreicht", "mdi:battery-check",
                  lambda c: c.controller.grid_done),
+            Flag(c, "frost_active", "Frostschutz greift", "mdi:snowflake-alert",
+                 lambda c: c.enabled and c.controller.frost_active),
             Flag(
                 c, "winter_window_active", "Winter-Zeitfenster aktiv", "mdi:clock-check-outline",
                 lambda c: c.settings.winter_on

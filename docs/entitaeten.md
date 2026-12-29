@@ -32,6 +32,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `switch.avocado_grid_charge_on` | Netzladen | aus | aus dem Netz bis Ziel-SoC laden |
 | `switch.avocado_winter_on` | Winter-Modus | aus | höhere Reserve, gedrosselte Entladung |
 | `switch.avocado_winter_grid_charge_on` | Winter: Netzladen im Zeitfenster | an | im Winter-Modus nachts bis Winter-Ziel-SoC laden |
+| `switch.avocado_frost_on` | Frostschutz | an | bei zu kalten Zellen Fernsteuerung freigeben, nicht laden |
 | `switch.avocado_surplus_on` | Überschuss laden (AC) | aus | Einspeisung per AC-Laden in den Akku holen |
 | `switch.avocado_hoymiles_on` | Hoymiles-Limit (Ahoy) | aus | Hoymiles per MQTT-Limit führen: Akku voll → Festwert, sonst voll |
 | `switch.avocado_wallbox_exclude_on` | Wallbox nicht aus dem Akku laden | an | Wallbox-Leistung vom Netzbezug abziehen |
@@ -116,6 +117,12 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `number.avocado_winter_target_soc` | Winter: Ziel-SoC (Netzladen) | 10…100 % | 60 | Ladeziel im Zeitfenster |
 | `number.avocado_winter_max_discharge_w` | Winter: Max. Entladeleistung | 0…1200 W | 600 | Drosselung der Entladung |
 
+### Frostschutz
+| Entität | Name | Bereich | Std. | Erklärung |
+|---|---|---|---|---|
+| `number.avocado_frost_below_c` | Frostschutz: Freigabe unter | 0…10 °C | 2 | kälteste Zelle darunter → freigeben |
+| `number.avocado_frost_resume_c` | Frostschutz: wieder regeln ab | 0…15 °C | 5 | ab hier regelt der Regler wieder (mindestens die Freigabe-Schwelle) |
+
 ### Manuell
 | Entität | Name | Bereich | Std. | Erklärung |
 |---|---|---|---|---|
@@ -163,6 +170,7 @@ Angeboten werden nur Modi, die bei der Einrichtung einer Solakon-Option zugeordn
 | `binary_sensor.avocado_max_soc_active` | Softstop erreicht (Laden gesperrt) | Max. SoC erreicht |
 | `binary_sensor.avocado_grid_charge_done` | Ziel-SoC beim Netzladen erreicht | Netzladeziel erreicht |
 | `binary_sensor.avocado_winter_window_active` | Winter-Zeitfenster aktiv | Winter-Modus an und Uhrzeit im Fenster |
+| `binary_sensor.avocado_frost_active` | Frostschutz greift | Regler aktiv und kälteste Zelle zu kalt |
 
 ## Status-Texte
 
@@ -171,6 +179,7 @@ Präfix `[Simulation] `, wenn Simulation an und Regler aktiv.
 | Text | Bedeutung |
 |---|---|
 | Regler deaktiviert | Hauptschalter aus |
+| Frostschutz: X °C – Fernsteuerung freigegeben | kälteste Zelle zu kalt |
 | Messwerte nicht verfügbar – Fernsteuerung freigegeben | Netz- oder SoC-Sensor fehlt (Failsafe) |
 | Netzwert veraltet – Fernsteuerung freigegeben | Netzsensor hat sich über 120 s nicht gemeldet (Failsafe) |
 | Kein passender Solakon-Modus zugeordnet | für Laden/Entladen keine Option zugeordnet |
@@ -186,7 +195,8 @@ Präfix `[Simulation] `, wenn Simulation an und Regler aktiv.
 
 Zusätze am Ende: „– PV-Reserve: max. X W (nur PV)“, „– Akku voll: PV an die Wallbox“,
 „(Wallbox-Sensor nicht verfügbar)“, „(Ist-Leistung fehlt – kein Überschussladen)“,
-„(PV-Leistung fehlt – keine Entladung)“, „(Hoymiles: kein MQTT-Topic gewählt)“.
+„(PV-Leistung fehlt – keine Entladung)“, „(Hoymiles: kein MQTT-Topic gewählt)“,
+„(Frostschutz: Zelltemperatur fehlt)“.
 
 ## Einstellungen der Integration (Konfigurieren)
 
@@ -200,6 +210,7 @@ Nicht als Entität, sondern unter Einstellungen → Geräte & Dienste → Avocad
 | Wallbox-Leistung | keine | Leistungssensor der Wallbox (W oder kW) |
 | Ist-Leistung | automatisch | Solakon „Leistung“ (+ Abgabe, − AC-Laden) |
 | PV-Leistung | automatisch | Solakon „PV Leistung“ (DC-Eingang gesamt) |
+| Kälteste Zelle | automatisch | Solakon „Batterie min. Temperatur“ |
 | Hoymiles-Limit: MQTT-Topic | leer | Topic der Ahoy-DTU, z. B. `HM800/ctrl/limit/0`; Payload z. B. `600W` (nicht persistent). Braucht die MQTT-Integration |
 
 Leer = automatisch am Solakon-Gerät suchen (mehrdeutig → keine). Speichern lädt die Integration neu.

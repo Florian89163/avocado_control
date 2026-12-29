@@ -48,6 +48,7 @@
           "wallbox_power_entity": "Wallbox-Leistung (leer = keine Wallbox)",
           "actual_power_entity": "Ist-Leistung des Solakon (leer = automatisch erkennen)",
           "pv_power_entity": "PV-Leistung des Solakon (leer = automatisch erkennen)",
+          "battery_min_temp_entity": "Kälteste Zelle in °C (leer = automatisch erkennen)",
           "hoymiles_limit_topic": "Hoymiles-Limit: MQTT-Topic (leer = keine Anbindung)"
         },
         "data_description": {
@@ -55,6 +56,7 @@
           "wallbox_power_entity": "Leistungssensor der Wallbox in W (z. B. Webasto Next „Wirkleistung Gesamt“). Der Regler zieht diese Leistung vom Netzbezug ab, bevor er die Entladung berechnet – der Akku versorgt dann nur das Haus, nicht das Auto. Ein- und ausschaltbar über den Schalter „Wallbox nicht aus dem Akku laden“.",
           "actual_power_entity": "Nur für „Überschuss laden (AC)“: Leistung des Solakon an seinem Netzanschluss (+ Abgabe, − AC-Laden), bei der Solakon-Integration „Leistung“. Damit erkennt der Regler, wie weit das Gerät die Ladeleistung schon hochgefahren hat. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden.",
           "pv_power_entity": "Nur für die PV-Reserve: gesamte PV-Leistung am Solakon (DC-Eingang), bei der Solakon-Integration „PV Leistung“. Im Schonbetrieb gibt das Gerät höchstens PV − Ladereserve ab. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden.",
+          "battery_min_temp_entity": "Nur für den Frostschutz: Temperatur der kältesten Akkuzelle, bei der Solakon-Integration „Batterie min. Temperatur“. Ist sie zu niedrig, gibt der Regler die Fernsteuerung frei. Normalerweise leer lassen – die Entität wird am Solakon-Gerät automatisch gefunden.",
           "hoymiles_limit_topic": "Nur für die Funktion „Hoymiles-Limit (Ahoy)“: MQTT-Topic, über das der Regler das Leistungslimit des Hoymiles setzt, z. B. HM800/ctrl/limit/0 (Ahoy-DTU, nicht persistent, Payload z. B. 600W). Voraussetzung: MQTT-Integration in Home Assistant. Leer lassen = Funktion ohne Wirkung."
         }
       }
