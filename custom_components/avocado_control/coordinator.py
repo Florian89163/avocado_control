@@ -22,6 +22,7 @@ from .const import (
     CONF_HOY_TOPIC,
     CONF_INTERVAL,
     CONF_MAX_SOC_NUMBER,
+    CONF_MIN_TEMP,
     CONF_MODE_SELECT,
     CONF_OPT_PREFIX,
     CONF_POWER_NUMBER,
@@ -86,6 +87,10 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.pv_auto = False
         self.pv_w: float | None = None
         self._saved_pv_cycle: bool | None = None
+        # Kälteste Zelle (für den Frostschutz): Options-Flow, sonst automatisch am Gerät gesucht
+        self.temp_entity: str | None = self.conf.get(CONF_MIN_TEMP) or None
+        self.temp_auto = False
+        self.temp_c: float | None = None
         # Hoymiles (Ahoy-DTU über MQTT): Topic aus dem Options-Flow ("" = keine Anbindung)
         self.hoy_topic: str = str(self.conf.get(CONF_HOY_TOPIC) or "").strip()
         self.hoy_last_w: int | None = None  # zuletzt gesendetes Limit; None = Hoymiles nicht von uns begrenzt
@@ -176,8 +181,8 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             candidates.append((ent.entity_id, text, unit))
         return pick_max_soc_entity(candidates)
 
-    def _detect_ha_control_switch(self) -> str | None:
-        """Schalter „Steuerung durch Home Assistant“ am Gerät des Fernsteuer-Selects suchen (Solakon ≥ 2.0)."""
+    def _detect_by_key(self, domain: str, key: str) -> str | None:
+        """Entität am Gerät des Fernsteuer-Selects über den festen Schlüssel der Solakon-Integration suchen."""
         from homeassistant.helpers import entity_registry as er
 
         reg = er.async_get(self.hass)
@@ -188,7 +193,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             (
                 ent.entity_id
                 for ent in er.async_entries_for_device(reg, select.device_id)
-                if ent.domain == "switch" and (ent.unique_id or "").endswith("_home_assistant_control")
+                if ent.domain == domain and (ent.unique_id or "").endswith(f"_{key}")
             ),
             None,
         )
@@ -232,6 +237,14 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             self.pv_auto = self.pv_entity is not None
             if self.pv_auto:
                 _LOGGER.info("PV-Leistung automatisch erkannt: %s", self.pv_entity)
+        if self.temp_entity is None:
+            try:
+                self.temp_entity = self._detect_by_key("sensor", "bms1_min_temp")
+            except Exception:  # noqa: BLE001 – Erkennung ist optional
+                _LOGGER.debug("Zelltemperatur des Geräts nicht automatisch gefunden", exc_info=True)
+            self.temp_auto = self.temp_entity is not None
+            if self.temp_auto:
+                _LOGGER.info("Zelltemperatur automatisch erkannt: %s", self.temp_entity)
         if self.device_max_soc_entity is None:
             try:
                 self.device_max_soc_entity = self._detect_device_max_soc()
@@ -241,7 +254,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             if self.device_max_soc_auto:
                 _LOGGER.info("Geräte-Ladelimit automatisch erkannt: %s", self.device_max_soc_entity)
         try:
-            self.ha_control_entity = self._detect_ha_control_switch()
+            self.ha_control_entity = self._detect_by_key("switch", "home_assistant_control")
         except Exception:  # noqa: BLE001 – Erkennung ist optional (Solakon < 2.0 hat den Schalter nicht)
             _LOGGER.debug("Schalter „Steuerung durch Home Assistant“ nicht gefunden", exc_info=True)
         data = await self._store.async_load()
@@ -320,6 +333,10 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         decision = await self._async_update_core()
         await self._async_sync_hoymiles()
         s = self.settings
+        if s.frost_on and self.enabled and self.temp_c is None and not self.solakon_controls():
+            decision = dataclasses.replace(
+                decision, reason=f"{decision.reason} (Frostschutz: Zelltemperatur fehlt)"
+            )
         if s.hoymiles_on and not self.hoy_topic and self.enabled:
             decision = dataclasses.replace(
                 decision, reason=f"{decision.reason} (Hoymiles: kein MQTT-Topic gewählt)"
@@ -328,6 +345,8 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
 
     async def _async_update_core(self) -> Decision:
         self._cycle += 1
+        self.temp_c = self._read(self.temp_entity) if self.temp_entity else None
+        frost = self.controller.update_frost(self.settings, self.temp_c)
         await self._async_sync_device_max_soc()
 
         if self.solakon_controls():
@@ -366,6 +385,16 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             self.error_w = round(grid - excluded - self.settings.target_grid_w, 1)
 
         s = self.settings
+
+        if frost:
+            # Vor allem anderen, auch vor dem manuellen Modus: In Fernsteuerung lädt das Gerät die Reserve
+            # für seine Akkuheizung nicht nach, und Laden unter 0 °C schadet den Zellen.
+            self.controller.reset()
+            self._last_run = None
+            temp = "aktiv" if self.temp_c is None else f"{self.temp_c:.1f} °C".replace(".", ",")
+            decision = Decision(IDLE, 0.0, f"Frostschutz: {temp} – Fernsteuerung freigegeben")
+            await self._async_apply(decision, None)
+            return decision
 
         # Manueller Modus: jeder der neun Solakon-Modi mit fester Leistung, überschreibt alles
         if s.manual_on:

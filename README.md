@@ -10,7 +10,7 @@ zum Gerät; dieser Regler schreibt nur in deren Fernsteuer-Entitäten.
 ## Funktionen
 Jede Funktion hat einen eigenen Schalter (alle Entitäten legt die Integration selbst an, es sind keine
 manuellen Helfer wie input_boolean oder input_number nötig). Priorität pro Zyklus:
-Netzladen → Winter-Netzladen im Zeitfenster → Überschuss laden (AC) → Nulleinspeisung (ggf. durch die PV-Reserve begrenzt) → Leerlauf.
+Frostschutz → Manuell → Netzladen → Winter-Netzladen im Zeitfenster → Überschuss laden (AC) → Nulleinspeisung (ggf. durch die PV-Reserve begrenzt) → Leerlauf.
 
 | Schalter | Wirkung |
 |---|---|
@@ -20,6 +20,7 @@ Netzladen → Winter-Netzladen im Zeitfenster → Überschuss laden (AC) → Nul
 | Netzladen | lädt mit fester Leistung bis zum Ziel-SoC, danach zurück in die Nulleinspeisung |
 | Winter-Modus | höhere SoC-Reserve und gedrosselte Entladung |
 | Winter: Netzladen im Zeitfenster | im Winter-Modus nachts bis zum Winter-Ziel-SoC laden |
+| Frostschutz | (Standard: an) kälteste Zelle unter 2 °C: Fernsteuerung wird freigegeben und nicht geladen, damit das Gerät seine Heizreserve selbst hält; ab 5 °C wird wieder geregelt. Geht allen Funktionen vor. Der Temperatursensor wird am Solakon-Gerät automatisch gefunden |
 | Lade-Softstop (Max. SoC) | weicher Stopp der Integration: beendet jedes Laden, das der Regler selbst befiehlt (Netz, Winter, manuell), bei „Max. SoC“, Wiederfreigabe nach Hysterese. Das autonome PV-Laden des Geräts bleibt unberührt |
 | Softstop zusätzlich als Geräte-Ladelimit | optional (Standard: aus): setzt den Softstop-Wert zusätzlich als Ladelimit am Solakon („Maximaler Ladestand“) und deckelt so auch das PV-Laden; alter Wert wird beim Ausschalten wiederhergestellt. Die Entität wird am Solakon-Gerät automatisch gefunden (Überschreibung unter Integration → Konfigurieren) |
 | Wallbox nicht aus dem Akku laden | zieht die Wallbox-Leistung (optionaler Sensor, z. B. Webasto Next „Wirkleistung Gesamt“) vom Netzbezug ab, bevor die Entladung berechnet wird: der Akku versorgt nur das Haus, das Auto lädt aus Netz/PV. „Wallbox: erlaubter Akku-Anteil“ gibt dem Auto trotzdem bis zu so viel W aus dem Akku. Fällt der Wallbox-Sensor aus, regelt der Regler ohne Ausnahme weiter (Hinweis im Status) |
@@ -49,7 +50,7 @@ automatisch im Vorzeichen (negativ = laden).
 
 Hilfsentitäten (nur lesen): Status, Sollleistung, Regelabweichung, Befehl, Aktiver Solakon-Modus, Wallbox ausgenommen, Überschuss: freie Ladeleistung
 (für eine Hoymiles-Drosselung: erst drosseln, wenn 0 W) sowie die Binärsensoren
-Fernsteuerung aktiv, Netzladen läuft, Überschuss laden läuft, SoC-Reserve greift, PV-Reserve begrenzt, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv.
+Fernsteuerung aktiv, Netzladen läuft, Überschuss laden läuft, SoC-Reserve greift, PV-Reserve begrenzt, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv, Frostschutz greift.
 Failsafe: Sensor ausgefallen, Regler aus oder Integration entladen → Fernsteuerung wird freigegeben;
 zusätzlich läuft der Fernsteuer-Timeout des Geräts.
 

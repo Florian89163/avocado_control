@@ -32,7 +32,7 @@ Kurzüberblick für Einsteiger: [README im Hauptverzeichnis](../README.md).
               └────────────────────────────────────────────────┘
 ```
 
-Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** → **Überschuss laden (AC)** →
+Priorität pro Zyklus: **Frostschutz** → **Manuell** → **Netzladen** → **Winter-Netzladen** → **Überschuss laden (AC)** →
 **Nulleinspeisung** (ggf. begrenzt durch PV-Reserve, Wallbox-Ausnahme, „Akku zuerst“) → **Leerlauf**.
 
 ## Versionen
@@ -53,3 +53,4 @@ Priorität pro Zyklus: **Manuell** → **Netzladen** → **Winter-Netzladen** �
 | 1.0.0 | Akku zuerst: Schalter, mit dem die ganze PV in den Akku geht, bis er voll ist (Haus aus dem Netz) |
 | 1.1.0 | Solakon ONE 2.x: nur vom Fernsteuer-Select angebotene Modi nutzen und in den Modus-Auswahlen anzeigen (sonst Ersatzmodus), Regler pausiert, solange „Steuerung durch Home Assistant“ an ist |
 | 1.1.1 | Fehlerbehebungen: kein Pendeln an der SoC-Reserve im Schonbetrieb; Hoymiles hebt sein Limit auch bei Netzbezug an; verlorener Fernsteuer-Modus wird neu gesetzt; Failsafe bei eingefrorenem Netzsensor (120 s) |
+| 1.2.0 | Frostschutz: unter 2 °C an der kältesten Zelle Fernsteuerung freigeben und nicht laden, ab 5 °C wieder regeln (Standard an) |

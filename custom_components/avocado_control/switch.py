@@ -19,6 +19,7 @@ SWITCHES = (
     ("s", "grid_charge_on", "Netzladen", "mdi:transmission-tower-import"),
     ("s", "winter_on", "Winter-Modus", "mdi:snowflake"),
     ("s", "winter_grid_charge_on", "Winter: Netzladen im Zeitfenster", "mdi:weather-night"),
+    ("s", "frost_on", "Frostschutz", "mdi:snowflake-alert"),
     ("s", "manual_on", "Manueller Modus (überschreibt alles)", "mdi:hand-pointing-right"),
     ("s", "soc_reserve_on", "SoC-Reserve beachten", "mdi:battery-lock"),
     ("s", "max_soc_on", "Lade-Softstop (Max. SoC)", "mdi:battery-arrow-up"),
@@ -78,6 +79,12 @@ class AvocadoSwitch(AvocadoEntity, SwitchEntity):
                 "automatisch_erkannt": c.pv_auto,
                 "pv_leistung_w": c.pv_w,
                 "entladezyklus": None if cycle is None else ("voll" if cycle else "nur PV"),
+            }
+        if self._key == "frost_on":
+            return {
+                "temperatur_entitaet": c.temp_entity,
+                "automatisch_erkannt": c.temp_auto,
+                "zelltemperatur_c": c.temp_c,
             }
         if self._key == "hoymiles_on":
             return {

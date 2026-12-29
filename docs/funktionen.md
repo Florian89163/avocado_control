@@ -42,6 +42,7 @@ die zutrifft, gewinnt:
 | # | Stufe | Bedingung | Ergebnis |
 |---|---|---|---|
 | 0 | Regler aus | `Regler aktiv` aus | Freigabe |
+| – | Frostschutz | `Frostschutz` an und kälteste Zelle zu kalt | Freigabe, kein Laden |
 | 1 | Manueller Modus | `Manueller Modus` an | gewählter Modus mit fester Leistung |
 | – | Failsafe | Netz- oder SoC-Wert fehlt | Freigabe |
 | 2 | Netzladen | `Netzladen` an und SoC < Ziel | Laden mit fester Leistung |
@@ -136,6 +137,22 @@ Schalter *Winter-Modus* (Standard aus):
   (Standard 01:00–05:00, auch über Mitternacht) bis *Winter: Ziel-SoC* laden – mit der Netzlade-Leistung.
 
 Binärsensor *Winter-Zeitfenster aktiv*.
+
+### Frostschutz
+
+Schalter *Frostschutz* (Standard an), unabhängig vom Winter-Modus. Die Akkuheizung läuft aus dem Akku und
+stoppt bei etwa 5 %. Solange die Fernsteuerung aktiv ist, lädt das Gerät diese Reserve nicht aus dem Netz nach,
+und Laden unter 0 °C verschleißt die Zellen (Quelle: Anleitung der Solakon-Integration, „Cold Weather“).
+- Kälteste Zelle unter *Frostschutz: Freigabe unter* (Standard 2 °C) → Fernsteuerung freigeben, kein Laden.
+  Das geht allen Funktionen vor, auch dem manuellen Modus.
+- Ab *Frostschutz: wieder regeln ab* (Standard 5 °C) regelt der Regler weiter.
+- Solange er greift, gibt es keine Nulleinspeisung; das Gerät folgt seinem eigenen Modus. Ein vom Regler
+  gesetztes Hoymiles-Limit wird aufgehoben.
+- **Temperatur-Sensor**: „Batterie min. Temperatur“ der Solakon-Integration, wird am Gerät automatisch gefunden.
+  Fehlt der Wert, bleibt der letzte Zustand bestehen (Hinweis im Status).
+- Keine Hilfe, wenn HA ausfällt oder die Solakon-Integration selbst steuert („Steuerung durch Home Assistant“ an).
+
+Binärsensor *Frostschutz greift*.
 
 ## 9. Überschuss laden (AC)
 
@@ -265,7 +282,7 @@ die Fernsteuerung mit 0 W.
 | Kein passender Solakon-Modus zugeordnet | Freigeben |
 | Wallbox-, Ist- oder PV-Wert fehlt | kein Failsafe; die jeweilige Funktion pausiert sicher, Hinweis im Status |
 | Gerät verlässt den Fernsteuer-Modus von selbst | nach 3 Zyklen werden Modus, Timeout und Leistung neu gesetzt (Warnung im Log) |
-| HA hängt / stürzt ab | Fernsteuer-Timeout des Geräts (Standard 120 s) läuft ab; der Regler erneuert ihn alle Timeout/2 |
+| HA hängt / stürzt ab | Fernsteuer-Timeout des Geräts (Standard 120 s) läuft ab; der Regler erneuert ihn alle Timeout/2. Laut Solakon-Anleitung zählt er bei Wechselrichter-Firmware 2.034 nicht herunter: das Gerät hält dann die letzte Leistung, bis HA wieder läuft oder es neu gestartet wird |
 
 ## 16. Bewusst nicht umgesetzt
 

@@ -20,6 +20,7 @@ CONF_TIMEOUT_NUMBER = "remote_timeout_entity"
 CONF_WALLBOX = "wallbox_power_entity"  # optional: Wallbox-Leistung in W (wird beim Entladen ausgenommen)
 CONF_ACTUAL_POWER = "actual_power_entity"  # optional: Ist-Leistung des Solakon (+ Abgabe, − AC-Laden)
 CONF_PV_POWER = "pv_power_entity"  # optional: PV-Leistung des Solakon (für die PV-Reserve)
+CONF_MIN_TEMP = "battery_min_temp_entity"  # optional: kälteste Zelle in °C (für den Frostschutz)
 CONF_MAX_SOC_NUMBER = "device_max_soc_entity"  # optional: Max-SoC-Limit des Solakon
 CONF_HOY_TOPIC = "hoymiles_limit_topic"  # optional: MQTT-Topic des Ahoy-DTU-Limits, z. B. HM800/ctrl/limit/0
 CONF_OPT_PREFIX = "option_"  # + Rollenschlüssel, z. B. option_inv_discharge_pv

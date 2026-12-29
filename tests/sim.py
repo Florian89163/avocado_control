@@ -392,6 +392,15 @@ d = c.step(s, -500, 50, t, actual_w=0.0)
 assert d.command == CHARGE and d.power_w > 0, d  # Überschuss laden läuft weiter
 print("Akku zuerst OK")
 
+# 7b) Frostschutz: Hysterese, ohne Messwert Zustand halten, übersteht reset()
+s = Settings(); c = Controller()
+assert [c.update_frost(s, x) for x in (2.0, 1.9, None, 4.9, 5.0, 2.0, None)] == [False, True, True, True, False, False, False]
+c.update_frost(s, 1.0); c.reset(); assert c.frost_active
+s.frost_on = False; assert not c.update_frost(s, -5.0)
+s.frost_on, s.frost_resume_c = True, 0.0                       # Rückkehr-Schwelle unter der Freigabe: kein Pendeln
+assert [c.update_frost(s, x) for x in (1.9, 1.0, 2.0)] == [True, True, False]
+print("Frostschutz OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

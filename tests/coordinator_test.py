@@ -272,4 +272,44 @@ c = make(grid=0); c.settings.zero_export_on = False; run(c)
 c.hass._s["select.mode"] = State(EN["bat_charge"], OPTS)
 for _ in range(5):
     d, calls = run(c); assert calls == [], calls
+# 21) Frostschutz (#15): kalte Zelle -> Freigabe vor jeder Funktion, kein Laden, Rückkehr mit Hysterese
+FT = {"battery_min_temp_entity": "sensor.temp", "actual_power_entity": "sensor.act"}
+FUNCS = {"zero_export": dict(), "akku_zuerst": dict(battery_priority_on=True), "netzladen": dict(grid_charge_on=True),
+         "winter": dict(winter_on=True, winter_window_start=datetime.time(0), winter_window_end=datetime.time(23, 59)),
+         "manuell": dict(manual_on=True, manual_role="bat_charge", manual_power_w=500),
+         "ueberschuss": dict(surplus_on=True)}
+for name, opts in FUNCS.items():
+    c = make(grid=-600 if name == "ueberschuss" else 500, soc=20, extra=FT)
+    c.hass._s.update({"sensor.temp": 8.3, "sensor.act": 0})
+    for k, v in {"min_soc": 10, "winter_min_soc": 10, **opts}.items(): setattr(c.settings, k, v)
+    d, calls = run(c); assert d.command != "idle" and c.remote_active, (name, d)
+    before = calls[0]
+    c.hass._s["sensor.temp"] = 1.8; d, calls = run(c)
+    assert d.command == "idle" and d.reason == "Frostschutz: 1,8 °C – Fernsteuerung freigegeben", (name, d)
+    assert calls == [("select", "select_option", "Disabled")] and not c.remote_active, (name, calls)
+    for t in (3, "unavailable", 4.9):
+        c.hass._s["sensor.temp"] = t; d, calls = run(c)
+        assert d.command == "idle" and calls == [], (name, t, d, calls)       # Hysterese, Sensorausfall hält Zustand
+    c.hass._s["sensor.temp"] = 5; d, calls = run(c)
+    assert d.command != "idle" and calls[0] == before, (name, d, calls)
+# ... ohne Sensor wie bisher, nur mit Hinweis; Schalter aus: weder Eingriff noch Hinweis
+c = make(); d, calls = run(c)
+assert d.power_w == 480 and "Zelltemperatur fehlt" in d.reason, d
+c = make(extra=FT); c.hass._s["sensor.temp"] = -5; c.settings.frost_on = False
+d, calls = run(c); assert d.command == "discharge" and "Frost" not in d.reason, d
+# ... Simulation schreibt nichts; nach HA-Neustart wird eine noch laufende Fernsteuerung beendet
+c = make(extra=FT); c.hass._s["sensor.temp"] = 1; c.dry_run = True
+d, calls = run(c); assert calls == [] and "Frostschutz" in d.reason, (d, calls)
+c = make(extra=FT); c.hass._s["sensor.temp"] = 1; d, calls = run(c)
+assert calls == [("select", "select_option", "Disabled")], calls
+# ... Erkennung am Gerät über den festen Schlüssel der Solakon-Integration
+ent = lambda dom, eid, uid: types.SimpleNamespace(domain=dom, entity_id=eid, unique_id=uid, device_id="d")
+ENTS = [ent("sensor", "sensor.max", "abc_bms1_max_temp"), ent("sensor", "sensor.min", "abc_bms1_min_temp"),
+        ent("switch", "switch.ha", "abc_home_assistant_control")]
+reg = types.SimpleNamespace(async_get=lambda eid: ent("select", eid, "abc_remote"))
+sys.modules["homeassistant.helpers"].entity_registry = mod(
+    "homeassistant.helpers.entity_registry", async_get=lambda h: reg, async_entries_for_device=lambda r, d: ENTS)
+c = make()
+assert c._detect_by_key("sensor", "bms1_min_temp") == "sensor.min"
+assert c._detect_by_key("switch", "home_assistant_control") == "switch.ha"
 print("Coordinator-Tests OK")

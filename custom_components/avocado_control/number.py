@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import PERCENTAGE, UnitOfPower
+from homeassistant.const import PERCENTAGE, UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -63,6 +63,9 @@ SPECS = (
     Spec("winter_min_soc", "Winter: Min. SoC", 5, 80, 1, PERCENTAGE),
     Spec("winter_target_soc", "Winter: Ziel-SoC (Netzladen)", 10, 100, 1, PERCENTAGE),
     Spec("winter_max_discharge_w", "Winter: Max. Entladeleistung", 0, 1200, 10, W),
+    # Frostschutz
+    Spec("frost_below_c", "Frostschutz: Freigabe unter", 0, 10, 0.5, UnitOfTemperature.CELSIUS),
+    Spec("frost_resume_c", "Frostschutz: wieder regeln ab", 0, 15, 0.5, UnitOfTemperature.CELSIUS),
 )
 
 
