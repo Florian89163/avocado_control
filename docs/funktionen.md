@@ -126,7 +126,7 @@ Die Geräte-Entität wird am Solakon-Gerät automatisch gefunden (Prozent-Number
 Schalter *Netzladen* (Standard aus). Lädt mit *Netzladen: Ladeleistung* (höchstens *Max. Ladeleistung*, nie über
 der AC-Grenze des Geräts von 1200 W)
 bis *Netzladen: Ziel-SoC*, dann zurück zur Nulleinspeisung. Neustart erst unter Ziel − Hysterese.
-Modus: *Solakon-Modus: Netzladen*. Binärsensoren *Netzladen läuft*, *Ziel-SoC beim Netzladen erreicht*.
+Modus: *Solakon-Modus: Netzladen*. Binärsensoren *Netzladen läuft*, *Ziel-SoC beim Netzladen erreicht*. Sensor *Netzladen: Energie* (kWh, ab Version 1.3.0, nicht rückwirkend).
 
 ## 8. Winter-Modus
 

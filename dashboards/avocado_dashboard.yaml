@@ -1198,6 +1198,8 @@ views:
         name: Fernsteuerung aktiv
       - entity: binary_sensor.avocado_charging
         name: Netzladen läuft
+      - entity: sensor.avocado_grid_charge_energy
+        name: Netzladen Energie
       - entity: binary_sensor.avocado_surplus_active
         name: Überschuss laden läuft
       - entity: binary_sensor.avocado_soc_reserve_active

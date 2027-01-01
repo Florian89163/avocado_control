@@ -87,6 +87,11 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self.pv_auto = False
         self.pv_w: float | None = None
         self._saved_pv_cycle: bool | None = None
+        # Gezieltes Netzladen in kWh: Zuwachs des AC-Ladezählers am Gerät, solange der Regler aus dem Netz lädt
+        self.energy_entity: str | None = None  # in async_load am Gerät gesucht
+        self.grid_charge_kwh = 0.0
+        self._energy_last: float | None = None
+        self._grid_charging = False
         # Kälteste Zelle (für den Frostschutz): Options-Flow, sonst automatisch am Gerät gesucht
         self.temp_entity: str | None = self.conf.get(CONF_MIN_TEMP) or None
         self.temp_auto = False
@@ -257,6 +262,10 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             self.ha_control_entity = self._detect_by_key("switch", "home_assistant_control")
         except Exception:  # noqa: BLE001 – Erkennung ist optional (Solakon < 2.0 hat den Schalter nicht)
             _LOGGER.debug("Schalter „Steuerung durch Home Assistant“ nicht gefunden", exc_info=True)
+        try:
+            self.energy_entity = self._detect_by_key("sensor", "grid_total_import_energy")
+        except Exception:  # noqa: BLE001 – Erkennung ist optional
+            _LOGGER.debug("AC-Ladezähler des Geräts nicht gefunden", exc_info=True)
         data = await self._store.async_load()
         if not data:
             return
@@ -266,6 +275,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
         self._orig_max_soc = data.get("orig_max_soc")
         self.controller.pv_cycle = data.get("pv_cycle")
         self.hoy_last_w = data.get("hoy_limit_written")
+        self.grid_charge_kwh = data.get("grid_charge_kwh", 0.0)
         self._saved_pv_cycle = self.controller.pv_cycle
 
     def _data_to_save(self) -> dict[str, Any]:
@@ -276,6 +286,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             "orig_max_soc": self._orig_max_soc,
             "pv_cycle": self.controller.pv_cycle,
             "hoy_limit_written": self.hoy_last_w,
+            "grid_charge_kwh": self.grid_charge_kwh,
         }
 
     def async_save(self) -> None:
@@ -332,6 +343,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
     async def _async_update_data(self) -> Decision:
         decision = await self._async_update_core()
         await self._async_sync_hoymiles()
+        self._count_grid_charge(decision)
         s = self.settings
         if s.frost_on and self.enabled and self.temp_c is None and not self.solakon_controls():
             decision = dataclasses.replace(
@@ -472,6 +484,23 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
 
         await self._async_apply(decision, role)
         return decision
+
+    # ----------------------------------------------------------- Netzlade-Energie
+    def _count_grid_charge(self, decision: Decision) -> None:
+        """Zuwachs seit dem letzten Zyklus zählen, wenn in diesem Intervall aus dem Netz geladen wurde.
+
+        Nach Ausfall oder Neustart gibt es keinen Bezugswert, ein Rücksprung wird nicht gezählt.
+        shortcut: Meldet der Gerätezähler verzögert, fehlen am Ende eines Ladevorgangs wenige Wh;
+        bei spürbarer Abweichung ein paar Zyklen nachlaufen lassen.
+        """
+        now = self._read(self.energy_entity) if self.energy_entity else None
+        if self._grid_charging and now is not None and self._energy_last is not None and now > self._energy_last:
+            self.grid_charge_kwh = round(self.grid_charge_kwh + now - self._energy_last, 3)
+            self.async_save()
+        self._energy_last = now
+        self._grid_charging = (
+            self.remote_active and decision.command == CHARGE and not self.controller.surplus_active
+        )
 
     # ----------------------------------------------------------- Hoymiles (Ahoy, MQTT)
     async def _async_sync_hoymiles(self) -> None:

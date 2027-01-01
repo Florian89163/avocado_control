@@ -156,6 +156,7 @@ Angeboten werden nur Modi, die bei der Einrichtung einer Solakon-Option zugeordn
 | `sensor.avocado_active_mode` | Aktiver Solakon-Modus | Text | Modus, den der Regler gerade nutzt; Attribut `solakon_option` |
 | `sensor.avocado_wallbox_excluded` | Wallbox ausgenommen | W | gerade vom Netzbezug abgezogene Wallbox-Leistung (leer ohne Wallbox-Sensor) |
 | `sensor.avocado_hoymiles_limit` | Hoymiles-Limit | W | gewünschtes Limit (leer = Funktion aus). Attribute `mqtt_topic`, `zuletzt_gesendet_w`, `akku_voll`, `simulation` |
+| `sensor.avocado_grid_charge_energy` | Netzladen: Energie | kWh | Zähler für Netz-, Winter- und manuellem Netzladen (ohne Überschussladen) |
 | `sensor.avocado_surplus_headroom` | Überschuss: freie Ladeleistung | W | so viel AC-Ladeleistung könnte der Akku noch aufnehmen; 0 = voll/aus/Simulation. Attribute `ist_leistung_w`, `laedt` |
 
 ## Binärsensoren (binary_sensor, nur lesen)

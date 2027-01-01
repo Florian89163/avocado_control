@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import UnitOfPower
+from homeassistant.const import UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -26,6 +26,7 @@ async def async_setup_entry(
             WallboxExcludedSensor(c),
             SurplusHeadroomSensor(c),
             HoymilesLimitSensor(c),
+            GridChargeEnergySensor(c),
         ]
     )
 
@@ -210,3 +211,25 @@ class HoymilesLimitSensor(AvocadoEntity, SensorEntity):
             "akku_voll": c.controller.battery_full,
             "simulation": c.dry_run,
         }
+
+
+class GridChargeEnergySensor(AvocadoEntity, SensorEntity):
+    """Energie aus gezieltem Netzladen (ohne Überschussladen), bleibt über Neustarts erhalten."""
+
+    _domain = "sensor"
+    _attr_name = "Netzladen: Energie"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "grid_charge_energy")
+
+    @property
+    def native_value(self) -> float | None:
+        c = self.coordinator
+        return c.grid_charge_kwh if c.energy_entity else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"quelle": self.coordinator.energy_entity}

@@ -54,3 +54,4 @@ Priorität pro Zyklus: **Frostschutz** → **Manuell** → **Netzladen** → **W
 | 1.1.0 | Solakon ONE 2.x: nur vom Fernsteuer-Select angebotene Modi nutzen und in den Modus-Auswahlen anzeigen (sonst Ersatzmodus), Regler pausiert, solange „Steuerung durch Home Assistant“ an ist |
 | 1.1.1 | Fehlerbehebungen: kein Pendeln an der SoC-Reserve im Schonbetrieb; Hoymiles hebt sein Limit auch bei Netzbezug an; verlorener Fernsteuer-Modus wird neu gesetzt; Failsafe bei eingefrorenem Netzsensor (120 s) |
 | 1.2.0 | Frostschutz: unter 2 °C an der kältesten Zelle Fernsteuerung freigeben und nicht laden, ab 5 °C wieder regeln (Standard an) |
+| 1.3.0 | Neuer Sensor *Netzladen: Energie* (kWh), zählt nur gezieltes Netzladen |

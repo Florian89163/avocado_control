@@ -50,24 +50,62 @@ automatisch im Vorzeichen (negativ = laden).
 
 Hilfsentitäten (nur lesen): Status, Sollleistung, Regelabweichung, Befehl, Aktiver Solakon-Modus, Wallbox ausgenommen, Überschuss: freie Ladeleistung
 (für eine Hoymiles-Drosselung: erst drosseln, wenn 0 W) sowie die Binärsensoren
-Fernsteuerung aktiv, Netzladen läuft, Überschuss laden läuft, SoC-Reserve greift, PV-Reserve begrenzt, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv, Frostschutz greift.
+Fernsteuerung aktiv, Netzladen läuft, Überschuss laden läuft, SoC-Reserve greift, PV-Reserve begrenzt, Softstop erreicht, Ziel-SoC erreicht, Winter-Zeitfenster aktiv, Frostschutz greift. Sensor *Netzladen: Energie* (kWh, nur gezieltes Netzladen).
 Failsafe: Sensor ausgefallen, Regler aus oder Integration entladen → Fernsteuerung wird freigegeben;
 zusätzlich läuft der Fernsteuer-Timeout des Geräts.
 
 ## Installation
-`custom_components/avocado_control` nach `/config/custom_components/` kopieren, HA neu starten,
-Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 Pro Regler".
+
+### Voraussetzungen
+- Home Assistant mit der **Solakon-ONE-Integration**; der Avocado ist darin eingerichtet und liefert Werte.
+- Ein **Netzleistungs-Sensor** in W, **positiv = Bezug**, negativ = Einspeisung. Falsches Vorzeichen vorher per
+  Template-Sensor drehen.
+- Nur für das Hoymiles-Limit: MQTT-Integration und Ahoy-DTU. Nur für die Wallbox-Ausnahme: Leistungssensor der Wallbox.
+
+### Variante A: über den Marketplace (ab Home Assistant 2026.11, empfohlen)
+1. **Einstellungen → Marketplace → Über Link hinzufügen** (oben rechts).
+2. `https://github.com/Florian89163/avocado_control` eingeben, Typ **Integration**, dann herunterladen.
+3. Home Assistant neu starten.
+
+Ältere Versionen: HACS → ⋮ → Benutzerdefinierte Repositories, gleiche Adresse, Kategorie *Integration*.
+
+### Variante B: von Hand
+Den Ordner `custom_components/avocado_control` nach `/config/custom_components/avocado_control` kopieren
+(z. B. per Samba oder File editor), dann Home Assistant neu starten.
+
+### Update
+Im Marketplace das Update installieren (bzw. den Ordner ersetzen) und Home Assistant neu starten.
+Einstellungen und Einrichtung bleiben erhalten.
+
+## Einrichtung
+**Einstellungen → Geräte & Dienste → Integration hinzufügen → „Avocado 22 Pro Regler“.**
+
+**Schritt 1: Entitäten wählen**
+
+| Feld | Pflicht | Was auswählen |
+|---|---|---|
+| Netzleistung | ja | Netzsensor in W (+ Bezug / − Einspeisung) |
+| Batterie-SoC | ja | Ladestand aus der Solakon-Integration |
+| Fernsteuer-Modus | ja | `select` der Solakon-Integration |
+| Fernsteuer-Leistung | ja | `number` der Solakon-Integration |
+| Fernsteuer-Timeout | nein, empfohlen | `number` der Solakon-Integration |
+| Wallbox-Leistung | nein | Leistungssensor der Wallbox |
+
+**Schritt 2: Modi zuordnen.** Vorschläge sind vorausgefüllt. Pflicht sind „Aus“ und ein Entlade-Modus. Kennt das
+Gerät nur einen Leistungs-Modus, ordne ihn Laden und Entladen zu; die Richtung steckt dann im Vorzeichen.
+Die Zuordnung lässt sich nur durch Löschen und Neuanlegen ändern.
+
+**Optional: Integration → Konfigurieren.** Regelintervall, Timeout, Wallbox, Hoymiles-MQTT-Topic (z. B.
+`HM800/ctrl/limit/0`). Geräte-Ladelimit, Ist-Leistung, PV-Leistung und Zelltemperatur leer lassen, sie werden
+automatisch gefunden. Der AC-Ladezähler für *Netzladen: Energie* wird ebenfalls automatisch gefunden.
 
 ## Inbetriebnahme (wichtig)
-1. Netz-Sensor wählen: Leistung in W, **positiv = Bezug**. (Umgekehrtes Vorzeichen → per Template-Sensor drehen.)
-   Optional den Leistungssensor der Wallbox angeben (auch später unter Integration → Konfigurieren).
-   Für „Überschuss laden“ muss der Netzsensor auch Einspeisung zeigen (negativ), nicht nur Bezug.
-2. Modus-Zuordnung: Optionen des Fernsteuer-Modus den neun Modi zuordnen (Vorschläge sind vorausgefüllt; Pflicht:
-   „Aus“ und ein Entlade-Modus). Kennt dein Gerät nur einen Leistungs-Modus, ordne ihn Laden und Entladen zu –
-   die Richtung steckt dann automatisch im Vorzeichen.
-3. **Simulation an lassen**, Schalter "Nulleinspeisung" + "Regler aktiv" einschalten, Sensor *Sollleistung Batterie*
-   und *Status* beobachten (negativ = Entladen, positiv = Laden).
-4. Plausibel? Dann *Simulation* ausschalten. Bei Problemen: *Regler aktiv* aus → Fernsteuerung wird freigegeben.
+Nach der Einrichtung ist der Regler aus und die Simulation an.
+
+1. **Simulation an lassen**, Schalter „Nulleinspeisung“ und „Regler aktiv“ einschalten.
+2. Sensor *Sollleistung Batterie* und *Status* beobachten (negativ = Entladen, positiv = Laden).
+3. Plausibel? Dann *Simulation* ausschalten.
+4. Bei Problemen *Regler aktiv* ausschalten, die Fernsteuerung wird freigegeben.
 
 ## Oberfläche
 `dashboards/avocado_dashboard.yaml` ist ein Dashboard mit vier Tabs:
@@ -82,7 +120,7 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "Avocado 22 
 - **Experte** – Simulation (Testbetrieb), PI-Tuning mit Regelabweichungs-Diagramm, Solakon-Modi, Leerlauf-Freigabe, Solakon-Rohwerte
   (nur Anzeige) und alle Regler-Zustände.
 
-Voraussetzungen (HACS → Frontend): *Power Flow Card Plus* und *apexcharts-card*. Vor dem Einfügen die Platzhalter
+Voraussetzungen (Marketplace bzw. HACS → Dashboard-Karten): *Power Flow Card Plus* und *apexcharts-card*. Vor dem Einfügen die Platzhalter
 oben in der Datei (`sensor.NETZLEISTUNG`, `sensor.BATTERIE_SOC`, …) per Suchen & Ersetzen durch die eigenen
 Entitäten ersetzen. Einbau: Einstellungen → Dashboards → Dashboard hinzufügen → öffnen → Stift → ⋮ →
 Raw-Konfigurationseditor → Inhalt einfügen.
