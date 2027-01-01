@@ -106,6 +106,13 @@ d, calls = run(c); assert calls[0][2] == "Battery Discharge", calls
 # 9) kein passender Modus -> sauberer Leerlauf
 c = make(roles={"disabled": "Disabled", "grid_discharge": "Grid Discharge"}); d, calls = run(c)
 assert d.command == "idle" and "zugeordnet" in d.reason
+# 9b) #24: kein Lademodus, Nulleinspeisung an -> 0 W halten statt freigeben; ohne Nulleinspeisung freigeben
+for zero, want in ((True, "discharge"), (False, "idle")):
+    c = make(soc=40, roles={"disabled": "Disabled", "inv_discharge_pv": "INV Discharge (PV Priority)"})
+    c.settings.grid_charge_on, c.settings.zero_export_on = True, zero
+    d, calls = run(c); assert d.command == want and d.power_w == 0 and "zugeordnet" in d.reason, (d, calls)
+    assert not zero or ("select", "select_option", "Disabled") not in calls, calls
+
 # 10) Max-SoC-Begrenzer: Netzladen wird gedeckelt, Hysterese
 c = make(soc=40); c.settings.grid_charge_on = True; c.settings.zero_export_on = False
 c.settings.max_soc_on, c.settings.max_soc, c.settings.grid_charge_target_soc = True, 70, 90
@@ -116,8 +123,9 @@ c.hass._s["sensor.soc"] = 66; d, calls = run(c); assert d.command == "charge", d
 # 11) Max-SoC im manuellen Lademodus
 c = make(soc=80); c.settings.manual_on, c.settings.manual_role, c.settings.manual_power_w = True, "bat_charge", 600
 c.settings.max_soc_on, c.settings.max_soc = True, 80
-d, calls = run(c); assert d.command == "idle" and "Max-SoC" in d.reason and calls[0][2] == "Disabled", (d, calls)
-c.hass._s["sensor.soc"] = 78; d, calls = run(c); assert d.command == "idle", d       # Hysterese bleibt über Zyklen
+d, calls = run(c); assert d.command == "discharge" and d.power_w == 0 and "Max-SoC" in d.reason, (d, calls)   # Master (#24)
+assert calls[0][2] == "INV Discharge (PV Priority)" and calls[-1][2] == 0, calls
+c.hass._s["sensor.soc"] = 78; d, calls = run(c); assert d.power_w == 0 and "Max-SoC" in d.reason, d   # Hysterese bleibt über Zyklen
 c.hass._s["sensor.soc"] = 76; d, calls = run(c); assert d.command == "charge" and calls[0][2] == "Battery Charge", (d, calls)
 # Max-SoC gilt nicht für Entladen
 c = make(soc=99, grid=500); c.settings.max_soc_on, c.settings.max_soc = True, 80
@@ -177,7 +185,7 @@ assert calls[0] == ("select", "select_option", "INV Charge (PV Priority)") and c
 assert c.controller.surplus_active and c.actual_w == 0
 c = make(grid=-600, soc=50); assert c.actual_entity is None
 c.settings.surplus_on = True; d, calls = run(c)
-assert d.command == "idle" and "Ist-Leistung fehlt" in d.reason, d
+assert d.command == "discharge" and d.power_w == 0 and "Ist-Leistung fehlt" in d.reason, d
 # 18) PV-Reserve: PV-Sensor aus dem Options-Flow deckelt die Entladung, Zyklus wird gespeichert
 c = make(grid=600, soc=40, extra={"pv_power_entity": "sensor.pv"}); c.hass._s["sensor.pv"] = 300
 c.settings.pv_reserve_on, c.settings.pv_reserve_soc, c.settings.pv_reserve_w = True, 60, 50

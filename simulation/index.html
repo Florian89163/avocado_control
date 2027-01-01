@@ -248,16 +248,15 @@ Controller.prototype.gridCharge=function(s,soc,target){
 Controller.prototype.rs=function(t){if(this.pvLim)t+=" – PV-Reserve: max. "+Math.round(this.pvCap)+" W (nur PV)";if(this.wbPv>0)t+=" – Akku voll: PV an die Wallbox";return t;};
 Controller.prototype.zero=function(s,grid,soc,minSoc,stopSoc,maxD,dt,act){
   if(this.cmd==='charge'){grid-=this.flow();this.cmd='idle';this.sp=0;}
+  var e=grid-s.target_grid_w,db=s.deadband_on?s.deadband_w:0;
   if(!s.soc_reserve_on)this.blocked=false;
   else if(this.blocked){if(soc>=minSoc+s.soc_hysteresis)this.blocked=false;}
   else if(soc<=stopSoc)this.blocked=true;
-  if(this.blocked)return this.set('idle',0,'SoC-Reserve ('+Math.round(minSoc)+' %) erreicht');
-  var e=grid-s.target_grid_w,db=s.deadband_on?s.deadband_w:0;
+  // Nulleinspeisung an: Regler bleibt Master (0 W statt Freigabe, #24)
+  if(this.blocked){this.prev=e;return this.set('discharge',0,'SoC-Reserve ('+Math.round(minSoc)+' %) erreicht');}
   if(this.cmd!=='discharge'){
-    if(grid<=s.start_import_w&&!(this.bFull&&e<-db))return this.set('idle',0,'Leerlauf – kein relevanter Netzbezug');
-    if(maxD<=0&&this.pvLim)return this.set("idle",0,"PV-Reserve: keine PV übrig – Akku wird geschont");
-    this.idle=0;this.prev=e;
-    var start=e+((this.bFull&&act!=null)?Math.max(0,act):0);
+    var start=e+((act!=null)?Math.max(0,act):0);
+    this.prev=e;
     return this.set('discharge',Math.round(clamp(start,0,maxD)),this.rs("Nulleinspeisung gestartet"));
   }
   var sp=this.sp;
@@ -269,8 +268,6 @@ Controller.prototype.zero=function(s,grid,soc,minSoc,stopSoc,maxD,dt,act){
   }
   this.prev=e;
   sp=clamp(sp,0,maxD);
-  if(sp<=0&&s.idle_release_on&&!this.bFull){this.idle++;if(this.idle>=s.idle_cycles)return this.set("idle",0,this.rs("Kein Bedarf – Fernsteuerung freigegeben"));}
-  else this.idle=0;
   return this.set("discharge",Math.round(sp),this.rs("Nulleinspeisung (PI)"));
 };
 

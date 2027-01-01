@@ -427,9 +427,7 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
                 await self.async_release()
                 return Decision(IDLE, 0.0, "Manuell: SoC nicht verfügbar – Fernsteuerung freigegeben")
             if role.direction == CHARGE and self.controller.update_max_soc(s, soc):
-                decision = Decision(IDLE, 0.0, f"Manuell: Max-SoC ({s.max_soc:.0f} %) erreicht")
-                await self._async_apply(decision, None)
-                return decision
+                return await self._async_hold(f"Manuell: Max-SoC ({s.max_soc:.0f} %) erreicht")
             decision = Decision(role.direction, float(s.manual_power_w), f"Manuell: {role.label}")
             await self._async_apply(decision, role.key)
             return decision
@@ -483,9 +481,16 @@ class AvocadoCoordinator(DataUpdateCoordinator[Decision]):
             role = self.effective_role(s.charge_role, CHARGE)
         if decision.command != IDLE and role is None:
             self.controller.reset()
-            await self.async_release()
-            return Decision(IDLE, 0.0, "Kein passender Solakon-Modus zugeordnet")
+            return await self._async_hold("Kein passender Solakon-Modus zugeordnet")
 
+        await self._async_apply(decision, role)
+        return decision
+
+    async def _async_hold(self, reason: str) -> Decision:
+        """Laden nicht möglich: bei Nulleinspeisung 0 W halten (#24), sonst oder ohne Entlademodus freigeben."""
+        s = self.settings
+        role = self.effective_role(s.discharge_role, DISCHARGE) if s.zero_export_on else None
+        decision = Decision(IDLE if role is None else DISCHARGE, 0.0, reason)
         await self._async_apply(decision, role)
         return decision
 

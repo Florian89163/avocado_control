@@ -18,7 +18,7 @@ Alle Einstellungen werden gespeichert und überstehen Neustarts. Vorzeichen übe
 11. [Wallbox: Solarstrom erst in den Akku („Akku zuerst“)](#11-wallbox-solarstrom-erst-in-den-akku-akku-zuerst)
 12. [Manueller Modus](#12-manueller-modus)
 13. [Solakon-Modi (Rollen)](#13-solakon-modi-rollen)
-14. [Leerlauf und Freigabe](#14-leerlauf-und-freigabe)
+14. [Freigabe](#14-freigabe)
 15. [Failsafe](#15-failsafe)
 16. [Bewusst nicht umgesetzt](#16-bewusst-nicht-umgesetzt)
 
@@ -50,7 +50,7 @@ die zutrifft, gewinnt:
 | 4 | Überschuss laden (AC) | `Überschuss laden` an, echte Einspeisung | AC-Laden mit Überschussleistung |
 | 4a | Akku zuerst | `Akku zuerst` an und Akku nicht voll | 0 W abgeben: die ganze PV lädt den Akku, das Haus bezieht aus dem Netz |
 | 5 | Nulleinspeisung | `Nulleinspeisung` an | Entladen per PI-Regler |
-| 6 | Leerlauf | sonst | Freigabe (Gerät autonom) |
+| 6 | Leerlauf | nur bei `Nulleinspeisung` aus | Freigabe (Gerät autonom) |
 
 Vor Stufe 2 werden jeweils aktualisiert: Lade-Softstop, PV-Reserve-Zyklus, Wallbox-Anteil, „Akku voll“.
 
@@ -62,11 +62,11 @@ Wert hinaus bezieht.
 - **Regelabweichung** `e = Netz − Ziel` (positiv = zu viel Bezug → mehr entladen).
 - **Geschwindigkeits-PI**: `Δu = Kp·(e − e_alt) + min(Ki·dt, 0,8)·e`. Der Sollwert wird auf
   0 … *Max. Entladeleistung* begrenzt (Anti-Windup), Umschalten ist stoßfrei.
-- **Start**: aus dem Leerlauf erst, wenn der Netzbezug über der *Start-Schwelle* liegt; Startwert = Abweichung.
-  Bei vollem Akku startet der Regler auch bei Einspeisung und regelt von der aktuellen Abgabe aus herunter.
+- **Start**: sofort, auch bei Einspeisung; Startwert = Abweichung plus aktuelle Abgabe.
 - **Totband**: Abweichungen bis ± *Totband* werden nicht nachgeregelt (Schalter *Totband verwenden*).
 - **Änderungsbegrenzung**: pro Zyklus höchstens *Max. Änderung pro Zyklus* (Schalter).
-- **Leerlauf**: steht der Sollwert *Leerlauf nach Zyklen* Mal auf 0, gibt der Regler das Gerät frei.
+- **Immer Master**: solange die Nulleinspeisung an ist, hält der Regler die Fernsteuerung, notfalls mit 0 W (auch an
+  der SoC-Reserve). Freigegeben wird nur bei Regler aus, Simulation, Frostschutz, Failsafe oder Nulleinspeisung aus.
 
 **Ziel-Netzwert** (−200 … 200 W):
 - positiv (z. B. 20 W): kleiner Netzbezug als Puffer – bei Lastsprüngen nach unten wird nicht eingespeist.
@@ -275,12 +275,10 @@ Namen und Zahlen werden erraten). Teilen sich Lade- und Entlade-Rolle dieselbe O
 über das Vorzeichen der Leistung geschrieben (negativ = laden). Die Netz-Modi beziehen sich auf einen
 Zähler am Gerät, ihre Semantik ist ungeprüft → nur manuell.
 
-## 14. Leerlauf und Freigabe
+## 14. Freigabe
 
-*Fernsteuerung im Leerlauf freigeben* (Standard an): Ist der Sollwert *Leerlauf nach Zyklen* Mal 0, schreibt
-der Regler Modus „Aus“ – das Gerät arbeitet wieder autonom (lädt z. B. selbst aus PV). Aus: der Regler hält
-die Fernsteuerung mit 0 W. Bei vollem Akku wird nie freigegeben, weil das Gerät
-sonst seine ganze PV ins Netz abgibt.
+Solange die Nulleinspeisung an ist, gibt der Regler das Gerät nicht wegen fehlenden Bedarfs frei. Die Einstellungen
+*Fernsteuerung im Leerlauf freigeben*, *Start-Schwelle Netzbezug* und *Leerlauf nach Zyklen* sind ohne Wirkung.
 
 ## 15. Failsafe
 

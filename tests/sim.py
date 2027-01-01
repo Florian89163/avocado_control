@@ -59,7 +59,7 @@ assert 5 <= g <= 40, g
 
 # 3) SoC-Reserve
 g, p, d = run("SoC-Reserve", MODE_ZERO, [500] * 20, soc=10.02)
-assert d.command == IDLE
+assert d.command == DISCHARGE and d.power_w == 0
 
 # 4) Netzladen mit fester Leistung
 s = Settings(grid_charge_power_w=900)
@@ -83,7 +83,7 @@ assert in_window(time(23, 30), time(22, 0), time(5, 0))
 assert not in_window(time(12, 0), time(1, 0), time(5, 0))
 run("Winter nachts (Laden bis 60 %)", MODE_WINTER, [300] * 12, soc=40, now=time(2, 0))
 g, p, d = run("Winter tagsüber (Reserve 30 %)", MODE_WINTER, [500] * 10, soc=30.02, now=time(14, 0))
-assert d.command == IDLE
+assert d.command == DISCHARGE and d.power_w == 0
 
 # 7) Einzelne Funktionen abschalten
 c = Controller(); s = Settings(); s.zero_export_on = False
@@ -91,14 +91,12 @@ d = c.step(s, 500, 50, time(12, 0)); assert d.command == IDLE
 s = Settings(); s.soc_reserve_on = False; c = Controller()
 d = c.step(s, 500, 5, time(12, 0)); assert d.command == DISCHARGE   # trotz SoC 5 % unter Reserve 10 %
 s = Settings(); c = Controller()
-d = c.step(s, 500, 5, time(12, 0)); assert d.command == IDLE and c.soc_blocked
-s = Settings(); s.idle_release_on = False; c = Controller()
-c.step(s, 500, 50, time(12, 0))
-for _ in range(200): d = c.step(s, 0, 50, time(12, 0))
-assert d.command == DISCHARGE and d.power_w == 0                     # bleibt in Fernsteuerung bei 0 W
-s = Settings(); c = Controller(); c.step(s, 500, 50, time(12, 0))
-for _ in range(200): d = c.step(s, 0, 50, time(12, 0))
-assert d.command == IDLE                                             # Standard: Freigabe
+d = c.step(s, 500, 5, time(12, 0)); assert d.command == DISCHARGE and d.power_w == 0 and c.soc_blocked
+for release in (True, False):                                        # der alte Schalter ändert nichts mehr (#24)
+    s = Settings(); s.idle_release_on = release; c = Controller()
+    c.step(s, 500, 50, time(12, 0))
+    for _ in range(200): d = c.step(s, 0, 50, time(12, 0))
+    assert d.command == DISCHARGE and d.power_w == 0, d              # Regler bleibt Master
 s = Settings(); s.deadband_on = False; c = Controller(); c.step(s, 500, 50, time(12, 0))
 p0 = c.step(s, 500, 50, time(12, 0)).power_w   # Totband aus: schon 5 W Abweichung regelt nach
 p1 = c.step(s, 30, 50, time(12, 0)).power_w
@@ -138,7 +136,7 @@ s = Settings()
 d, c = wallbox_run(s, 400, None)
 assert abs(d.power_w - 380) <= 20 and c.wallbox_excluded_w == 0, d  # Sensor fehlt: Haus ohne Wallbox-Last
 d, _ = wallbox_run(Settings(), -2500, 2300)                         # PV-Überschuss lädt das Auto
-assert d.command == IDLE, d                                         # Akku gibt nichts ab
+assert d.command == DISCHARGE and d.power_w == 0, d                          # Akku gibt nichts ab
 print("Wallbox OK")
 
 # 7c) Überschuss laden (AC): Hoymiles-Überschuss per AC-Laden in den Akku
@@ -174,13 +172,13 @@ d, c, grids, _ = surplus_run(s, lambda i: 300 if i < 30 else 1500, 900, 60)
 assert d.command == DISCHARGE and not c.surplus_active and abs(grids[-1] - 20) <= 25, (d, grids[-1])
 # Ohne Ist-Leistung kein Überschussladen
 d, c, *_ = surplus_run(s, 300, 900, 10, actual_ok=False)
-assert d.command == IDLE and not c.surplus_active, d
+assert d.command == DISCHARGE and d.power_w == 0 and not c.surplus_active, d
 # Schalter aus -> wie bisher Leerlauf bei Einspeisung
 d, c, *_ = surplus_run(Settings(), 300, 900, 10)
-assert d.command == IDLE and not c.surplus_active, d
+assert d.command == DISCHARGE and d.power_w == 0 and not c.surplus_active, d
 # Wallbox: zählt nur echte Einspeisung, Wallbox wird nicht in den Akku umgeleitet (und nicht entladen)
 d, c, *_ = surplus_run(s, 300, 900, 10, wallbox=4000)
-assert d.command == IDLE and not c.surplus_active, d
+assert d.command == DISCHARGE and d.power_w == 0 and not c.surplus_active, d
 # Kleiner Überschuss unter der Mindestleistung -> 0 W
 s2 = Settings(); s2.surplus_on = True; s2.surplus_min_w = 100
 d, *_ = surplus_run(s2, 300, 400, 5)
@@ -237,7 +235,7 @@ d, c = pv_run(s, 600, 400, 30, soc=30, c=c)
 assert c.pv_cycle is True and d.power_w > 400, d
 # SoC-Reserve beendet den Zyklus; danach Schonbetrieb, auch nachdem die Reserve-Hysterese frei ist
 d, c = pv_run(s, 600, 400, 3, soc=10, c=c)
-assert c.pv_cycle is False and d.command == IDLE, d
+assert c.pv_cycle is False and d.command == DISCHARGE and d.power_w == 0, d
 d, c = pv_run(s, 600, 400, 60, soc=20, c=c)
 assert c.pv_reserve_limited and d.power_w <= 350, d
 # Kein Pendeln an der Reserve (#5): der SoC springt unter Last 26 -> 25 -> 26 %, die PV-Abgabe läuft durch
@@ -247,18 +245,18 @@ for soc in (25, 26, 25, 26, 25):
     d, c5 = pv_run(s5, 600, 220, 5, soc=soc, c=c5)
     assert d.command == DISCHARGE and 0 < d.power_w <= 170, (soc, d)
 # ... fällt er trotzdem weiter, lädt die ganze PV den Akku, bis Reserve + Hysterese erreicht ist
-for soc, cmd in ((24, IDLE), (25, IDLE), (26, DISCHARGE)):
+for soc, on in ((24, False), (25, False), (26, True)):
     d, c5 = pv_run(s5, 600, 220, 5, soc=soc, c=c5)
-    assert d.command == cmd, (soc, d)
+    assert d.command == DISCHARGE and (d.power_w > 0) == on, (soc, d)
 # ... ohne PV-Reserve sperrt die SoC-Reserve weiterhin sofort
 s5.pv_reserve_on = False
 d, c5 = pv_run(s5, 600, 220, 1, soc=25, c=c5)
-assert d.command == IDLE and c5.soc_blocked, d
+assert d.command == DISCHARGE and d.power_w == 0 and c5.soc_blocked, d
 # Nachts (keine PV) und ohne PV-Wert: keine Entladung
 d, c = pv_run(s, 600, 0, 20, soc=20, c=c)
 assert d.power_w == 0, d
 d, c2 = pv_run(s, 600, None, 5, soc=40)
-assert d.command == IDLE and c2.pv_reserve_limited, d
+assert d.command == DISCHARGE and d.power_w == 0 and c2.pv_reserve_limited, d
 # PV-Reserve aus: Zyklus wird mitgeführt, begrenzt aber nicht
 s2 = Settings(); s2.pv_reserve_soc = 60
 d, c = pv_run(s2, 600, 400, 60, soc=40)
@@ -304,7 +302,7 @@ s2 = Settings(); s2.surplus_on = True
 d, c, _ = full_run(s2, 300, 4000, 700, 60)
 assert c.wallbox_pv_w == 0 and abs(d.power_w - 280) <= 20, d                  # Schalter aus: wie bisher
 d, c, *_ = surplus_run(s2, 300, 900, 10, wallbox=4000)
-assert d.command == IDLE and not c.surplus_active, d                           # Schalter aus: Hoymiles ans Auto
+assert d.command == DISCHARGE and d.power_w == 0 and not c.surplus_active, d                           # Schalter aus: Hoymiles ans Auto
 print("Wallbox Akku zuerst OK")
 
 # 7g) Hoymiles-Limit (Ahoy): Akku voll -> Festwert, reicht die Solakon-PV nicht -> Hoymiles hebt an
@@ -441,17 +439,17 @@ s.frost_on, s.frost_resume_c = True, 0.0                       # Rückkehr-Schwe
 assert [c.update_frost(s, x) for x in (1.9, 1.0, 2.0)] == [True, True, False]
 print("Frostschutz OK")
 
-# 7c) #24: voller Akku -> nicht freigeben und auch bei Einspeisung übernehmen
-s = Settings(target_grid_w=-10.0, max_discharge_w=1200.0); c = Controller()
-d = c.step(s, -600, 100, t, actual_w=1070.0)
-assert d.command == DISCHARGE and d.power_w == 480, d  # Übernahme aus dem Leerlauf: Abgabe − Einspeisung
-for _ in range(50):
-    d = c.step(s, -600, 100, t, actual_w=0.0)
-assert d.command == DISCHARGE and d.power_w == 0, d  # keine Freigabe, solange voll
-for _ in range(10):
-    d = c.step(s, -600, 90, t, actual_w=0.0)
-assert d.command == IDLE, d  # nicht mehr voll: Freigabe wie bisher
-print("Voller Akku + Einspeisung OK")
+# 7c) #24: Nulleinspeisung an -> der Regler ist immer Master, bei jedem Akkustand
+for soc in (5, 30, 97, 98, 99, 100):
+    s = Settings(target_grid_w=-10.0, max_discharge_w=1200.0, max_soc_on=True, max_soc=100.0); c = Controller()
+    d = c.step(s, -600, soc, t, actual_w=1070.0)                    # wie direkt nach einem Neustart
+    assert d.command == DISCHARGE and d.power_w == (0 if soc <= 10 else 480), (soc, d)
+    for g in [-600] * 50 + [0] * 50:
+        d = c.step(s, g, soc, t, actual_w=0.0)
+        assert d.command == DISCHARGE, (soc, d)
+s.zero_export_on = False
+assert c.step(s, -600, 100, t, actual_w=0.0).command == IDLE        # Nulleinspeisung aus: Freigabe
+print("Regler bleibt Master OK")
 
 # 8) Settings-Serialisierung
 s = Settings()
