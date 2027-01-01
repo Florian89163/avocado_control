@@ -218,17 +218,21 @@ Controller.prototype.surplus=function(s,grid,soc,act){
     else if(grid>=s.surplus_offset_w+s.surplus_hysteresis_w&&charging<s.surplus_min_w)end='kein Überschuss';
     if(end){this.sActive=false;this.cmd='idle';this.sp=0;this.idle=0;return null;}
     var sp=this.sp;
+    this.calm=Math.abs(charging-this.last)<=15?this.calm+1:0;this.last=charging;
+    if(this.calm>=3&&sp>0)this.bias=clamp(charging-sp,-150,150);
+    var exp=charging-this.bias;
     if(Math.abs(s.surplus_offset_w-grid)>(s.deadband_on?s.deadband_w:0)||sp>limit){
-      sp=charging+s.surplus_offset_w-grid;
-      if(charging<this.sp-15)sp=Math.min(sp,this.sp);
+      sp=exp+s.surplus_offset_w-grid;
+      if(exp<this.sp-15)sp=Math.min(sp,this.sp);
     }
     sp=clamp(sp,0,limit);if(sp<Math.min(s.surplus_min_w,limit))sp=0;
+    if(Math.abs(sp-this.sp)>15)this.calm=0;
     return this.set('charge',Math.round(sp),'Überschuss laden (AC)');
   }
   if(!can)return null;
   var own=Math.max(act,this.cmd==='discharge'?this.sp:0,0),sg=grid+own;
   if(sg>=Math.min(s.surplus_offset_w,0)-s.surplus_hysteresis_w)return null;
-  this.sActive=true;this.idle=0;this.prev=0;
+  this.sActive=true;this.bias=0;this.calm=0;this.last=charging;this.idle=0;this.prev=0;
   var sp0=clamp(s.surplus_offset_w-sg,0,limit);if(sp0<Math.min(s.surplus_min_w,limit))sp0=0;
   return this.set('charge',Math.round(sp0),'Überschuss laden gestartet');
 };

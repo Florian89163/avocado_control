@@ -152,7 +152,7 @@ Angeboten werden nur Modi, die bei der Einrichtung einer Solakon-Option zugeordn
 | `sensor.avocado_status` | Status | Text | Was der Regler gerade tut und warum (siehe unten) |
 | `sensor.avocado_setpoint` | Sollleistung Batterie | W | + = laden, − = entladen, 0 = Leerlauf. Attribute `command`, `simulation` |
 | `sensor.avocado_command` | Befehl | idle/charge/discharge | aktuelle Entscheidung |
-| `sensor.avocado_error` | Regelabweichung | W | Netz − Wallbox-Anteil (+ PV an Wallbox) − Ziel; nahe 0 = gut geregelt |
+| `sensor.avocado_error` | Regelabweichung | W | Netz − Wallbox-Anteil (+ PV an Wallbox) − Ziel; nahe 0 = gut geregelt. Beim Überschussladen gegen *Überschuss: Ziel-Netzwert* |
 | `sensor.avocado_active_mode` | Aktiver Solakon-Modus | Text | Modus, den der Regler gerade nutzt; Attribut `solakon_option` |
 | `sensor.avocado_wallbox_excluded` | Wallbox ausgenommen | W | gerade vom Netzbezug abgezogene Wallbox-Leistung (leer ohne Wallbox-Sensor) |
 | `sensor.avocado_hoymiles_limit` | Hoymiles-Limit | W | gewünschtes Limit (leer = Funktion aus). Attribute `mqtt_topic`, `zuletzt_gesendet_w`, `akku_voll`, `simulation` |

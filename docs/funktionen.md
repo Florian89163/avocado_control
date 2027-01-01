@@ -166,6 +166,8 @@ Netzanschluss in den Akku (Modus *Solakon-Modus: Netzladen*, z. B. „Wechselric
 - **Stellwert ohne PI** (Verfahren der Integration „Solakon ONE Nulleinspeisung“):
   `Soll = Ist-Ladeleistung + Überschuss: Ziel-Netzwert − Netz`, begrenzt auf 0 … min(*Überschuss: max.
   Ladeleistung*, *Max. Ladeleistung*, 1200 W). Solange das Gerät noch hochfährt (~34 W/s), wird nur gesenkt.
+  Lädt das Gerät bei ruhigem Betrieb dauerhaft mehr oder weniger als befohlen (bis 150 W), misst der Regler diesen
+  Versatz und rechnet ihn aus der Ist-Ladeleistung heraus.
   Unter *Überschuss: Mindestleistung* wird 0 geschrieben.
 - **Ende**: Schalter aus, Ist-Leistung fehlt, Ladeziel erreicht (Softstop bzw. 100 %), oder
   Netz ≥ Ziel + Hysterese bei Ladeleistung unter der Mindestleistung → zurück zur Nulleinspeisung.

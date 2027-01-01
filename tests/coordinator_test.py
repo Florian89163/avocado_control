@@ -159,6 +159,11 @@ c = make(grid=4400, soc=50, extra={"wallbox_power_entity": "sensor.wb"}); c.hass
 d, calls = run(c)
 assert d.command == "discharge" and d.power_w == 380 and calls[-1][2] == 380, (d, calls)
 assert c.error_w == 380 and c.wallbox_w == 4000, c.error_w
+# Überschuss laden: Regelabweichung gegen den Überschuss-Zielwert, nicht gegen die Nulleinspeisung
+cs = make(grid=-600, soc=50); cs.settings.surplus_on = True; cs.settings.surplus_offset_w = -10
+cs.actual_entity = "sensor.act"; cs.hass._s["sensor.act"] = 0
+d, calls = run(cs)
+assert cs.controller.surplus_active and cs.error_w == -590, (d, cs.error_w)
 c.hass._s["sensor.wb"] = "unavailable"; d, calls = run(c)
 assert d.command == "discharge" and "Wallbox-Sensor nicht verfügbar" in d.reason, d
 c = make(grid=4400, soc=50, extra={"wallbox_power_entity": ""}); assert c.wallbox_entity is None
