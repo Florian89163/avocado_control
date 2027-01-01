@@ -312,4 +312,25 @@ sys.modules["homeassistant.helpers"].entity_registry = mod(
 c = make()
 assert c._detect_by_key("sensor", "bms1_min_temp") == "sensor.min"
 assert c._detect_by_key("switch", "home_assistant_control") == "switch.ha"
+# 22) Netzlade-Energie (#17): nur Zuwachs während gezieltem Netzladen
+c = make(soc=40); c.energy_entity = "sensor.e"; c.settings.grid_charge_on = True; c.settings.zero_export_on = False
+def step(value):
+    c.hass._s["sensor.e"] = value; run(c); return c.grid_charge_kwh
+assert step(100.0) == 0                     # erster Wert ist nur Bezugswert
+assert step(100.5) == 0.5
+assert step("unavailable") == 0.5
+assert step(103.0) == 0.5                   # nach Ausfall kein Sprung
+assert step(1.0) == 0.5                     # Rücksprung
+assert step(1.2) == 0.7
+c.settings.grid_charge_on = False
+assert step(1.3) == 0.8                     # Rest des letzten Ladeintervalls
+assert step(2.0) == 0.8                     # kein Netzladen
+c.settings.grid_charge_on, c.dry_run = True, True
+step(2.1); assert step(3.0) == 0.8          # Simulation zählt nicht
+assert c._data_to_save()["grid_charge_kwh"] == 0.8
+# Überschussladen zählt nicht
+c = make(grid=-600, soc=20, extra=FT); c.energy_entity = "sensor.e"; c.hass._s.update({"sensor.temp": 8, "sensor.act": 0})
+c.settings.surplus_on = True
+step(10.0); assert c.controller.surplus_active and step(10.5) == 0
+
 print("Coordinator-Tests OK")
