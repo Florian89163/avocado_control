@@ -28,6 +28,8 @@ DISCHARGE = "discharge"
 MAX_KI_DT = 0.8  # Schutz: ki*dt darf nie größer werden (Stabilität bei langen Intervallen)
 DEVICE_MAX_CHARGE_W = 1200.0  # AC-Ladegrenze des Solakon ONE
 RAMP_TOLERANCE_W = 15.0  # Ist-Ladeleistung so weit unter dem Sollwert = Gerät fährt noch hoch
+BIAS_CYCLES = 3  # so viele ruhige Zyklen, bis der Geräteversatz (Ist − Sollwert) gemessen wird
+BIAS_MAX_W = 150.0  # größere Abweichungen gelten nicht als Geräteversatz
 PV_PROBE_W = 50.0  # Akku voll + Wallbox: so viel über der gemessenen PV anfordern (PV ist dann abgeregelt)
 HOY_DRAW_TOL_W = 20.0  # Akku-Bezug (Abgabe − PV) bzw. Netzbezug darunter gilt als 0 → Hoymiles-Limit nicht anheben
 HOY_IMPORT_CYCLES = 12  # so lange muss Netzbezug anstehen, bis der Hoymiles anhebt (der Solakon hat Vorrang)
@@ -165,6 +167,9 @@ class Controller:
         self.max_blocked = False  # Max-SoC erreicht (Laden gesperrt)
         self.wallbox_excluded_w = 0.0  # zuletzt aus dem Netzwert herausgerechnete Wallbox-Leistung
         self.surplus_active = False  # Überschuss-Lade-Session läuft
+        self.surplus_bias_w = 0.0  # gemessener Geräteversatz: Ist-Ladeleistung − Sollwert
+        self._surplus_calm = 0
+        self._surplus_last = 0.0  # Ist-Ladeleistung im letzten Zyklus
         self.surplus_full = False  # Ladeziel erreicht, Neustart erst unter Ziel − Hysterese
         self.surplus_headroom_w = 0.0  # so viel AC-Ladeleistung könnte der Akku noch zusätzlich aufnehmen
         self.pv_reserve_limited = False  # Entladung gerade auf PV − Reserve begrenzt
@@ -447,13 +452,22 @@ class Controller:
                 self.surplus_headroom_w = 0.0 if self.surplus_full else self.surplus_headroom_w
                 return None
             setpoint = self._setpoint
+            # Versatz nur bei ruhigem Gerät messen; sonst hebt sich "Ist + Offset − Netz" auf den alten Sollwert auf
+            calm = abs(charging - self._surplus_last) <= RAMP_TOLERANCE_W
+            self._surplus_calm = self._surplus_calm + 1 if calm else 0
+            self._surplus_last = charging
+            if self._surplus_calm >= BIAS_CYCLES and setpoint > 0.0:
+                self.surplus_bias_w = _clamp(charging - setpoint, -BIAS_MAX_W, BIAS_MAX_W)
+            expected = charging - self.surplus_bias_w  # Ist-Leistung, umgerechnet auf Sollwert-Maßstab
             if abs(s.surplus_offset_w - grid_w) > (s.deadband_w if s.deadband_on else 0.0) or setpoint > limit:
-                setpoint = charging + s.surplus_offset_w - grid_w
-                if charging < self._setpoint - RAMP_TOLERANCE_W:
+                setpoint = expected + s.surplus_offset_w - grid_w
+                if expected < self._setpoint - RAMP_TOLERANCE_W:
                     setpoint = min(setpoint, self._setpoint)  # Gerät fährt noch hoch: nur senken
             setpoint = _clamp(setpoint, 0.0, limit)
             if setpoint < min(s.surplus_min_w, limit):
                 setpoint = 0.0
+            if abs(setpoint - self._setpoint) > RAMP_TOLERANCE_W:
+                self._surplus_calm = 0  # neuer Sollwert: erst abwarten, bis das Gerät folgt
             return self._set(CHARGE, round(setpoint), "Überschuss laden (AC)")
 
         if not can_charge:
@@ -464,6 +478,7 @@ class Controller:
         if surplus_grid >= min(s.surplus_offset_w, 0.0) - s.surplus_hysteresis_w:
             return None
         self.surplus_active = True
+        self.surplus_bias_w, self._surplus_calm, self._surplus_last = 0.0, 0, charging
         self._idle_count = 0
         self._prev_error = 0.0
         setpoint = _clamp(s.surplus_offset_w - surplus_grid, 0.0, limit)

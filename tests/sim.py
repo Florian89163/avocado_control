@@ -199,6 +199,15 @@ assert c.surplus_active and d.command == CHARGE, d
 s4 = Settings(); s4.surplus_on = True; s4.grid_charge_on = True
 d, c, *_ = surplus_run(s4, 300, 900, 3, soc=40)
 assert d.reason.startswith("Netzladen") and not c.surplus_active, d
+# Gerät lädt dauerhaft mehr bzw. weniger als befohlen -> Netz trotzdem auf den Offset
+for bias in (80, -50):
+    c, imp, grids = Controller(), 0.0, []
+    for _ in range(120):
+        grids.append(imp - 600)
+        d = c.step(s, grids[-1], 50.0, time(12, 0), 5, actual_w=-imp)
+        t = max(0.0, d.power_w + bias) if d.command == CHARGE and d.power_w else 0.0
+        imp = t if t < imp else min(t, imp + 170)
+    assert max(abs(g + 30) for g in grids[-40:]) <= 20, (bias, grids[-40:])
 print("Überschuss laden OK")
 
 # 7d) PV-Reserve: nach der SoC-Reserve nur PV − Reserve abgeben, bis der Akku über die Zyklus-Schwelle lädt
