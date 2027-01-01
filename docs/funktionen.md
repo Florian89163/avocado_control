@@ -63,6 +63,7 @@ Wert hinaus bezieht.
 - **Geschwindigkeits-PI**: `Δu = Kp·(e − e_alt) + min(Ki·dt, 0,8)·e`. Der Sollwert wird auf
   0 … *Max. Entladeleistung* begrenzt (Anti-Windup), Umschalten ist stoßfrei.
 - **Start**: aus dem Leerlauf erst, wenn der Netzbezug über der *Start-Schwelle* liegt; Startwert = Abweichung.
+  Bei vollem Akku startet der Regler auch bei Einspeisung und regelt von der aktuellen Abgabe aus herunter.
 - **Totband**: Abweichungen bis ± *Totband* werden nicht nachgeregelt (Schalter *Totband verwenden*).
 - **Änderungsbegrenzung**: pro Zyklus höchstens *Max. Änderung pro Zyklus* (Schalter).
 - **Leerlauf**: steht der Sollwert *Leerlauf nach Zyklen* Mal auf 0, gibt der Regler das Gerät frei.
@@ -278,7 +279,8 @@ Zähler am Gerät, ihre Semantik ist ungeprüft → nur manuell.
 
 *Fernsteuerung im Leerlauf freigeben* (Standard an): Ist der Sollwert *Leerlauf nach Zyklen* Mal 0, schreibt
 der Regler Modus „Aus“ – das Gerät arbeitet wieder autonom (lädt z. B. selbst aus PV). Aus: der Regler hält
-die Fernsteuerung mit 0 W.
+die Fernsteuerung mit 0 W. Bei vollem Akku wird nie freigegeben, weil das Gerät
+sonst seine ganze PV ins Netz abgibt.
 
 ## 15. Failsafe
 

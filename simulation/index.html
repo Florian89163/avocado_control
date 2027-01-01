@@ -204,7 +204,7 @@ Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
     var pout;if(pv<own-15){this.pw=12;pout=pv;}else if(this.pw>0){this.pw--;pout=pv;}else pout=pv+50;pout=Math.min(pout,maxD);
     var extra=clamp(pout-need,0,this.exc);grid+=extra;this.wbPv=Math.round(extra*10)/10;
   }
-  return this.zero(s,grid,soc,minSoc,pvOnly?minSoc-s.soc_hysteresis:minSoc,maxD,dt);
+  return this.zero(s,grid,soc,minSoc,pvOnly?minSoc-s.soc_hysteresis:minSoc,maxD,dt,act);
 };
 // Überschuss laden (AC) – Port von Controller._surplus
 Controller.prototype.surplus=function(s,grid,soc,act){
@@ -246,20 +246,20 @@ Controller.prototype.gridCharge=function(s,soc,target){
   return this.set('charge',Math.round(Math.min(s.grid_charge_power_w,s.max_charge_w,1200)),'Netzladen bis '+Math.round(target)+' %');
 };
 Controller.prototype.rs=function(t){if(this.pvLim)t+=" – PV-Reserve: max. "+Math.round(this.pvCap)+" W (nur PV)";if(this.wbPv>0)t+=" – Akku voll: PV an die Wallbox";return t;};
-Controller.prototype.zero=function(s,grid,soc,minSoc,stopSoc,maxD,dt){
+Controller.prototype.zero=function(s,grid,soc,minSoc,stopSoc,maxD,dt,act){
   if(this.cmd==='charge'){grid-=this.flow();this.cmd='idle';this.sp=0;}
   if(!s.soc_reserve_on)this.blocked=false;
   else if(this.blocked){if(soc>=minSoc+s.soc_hysteresis)this.blocked=false;}
   else if(soc<=stopSoc)this.blocked=true;
   if(this.blocked)return this.set('idle',0,'SoC-Reserve ('+Math.round(minSoc)+' %) erreicht');
-  var e=grid-s.target_grid_w;
+  var e=grid-s.target_grid_w,db=s.deadband_on?s.deadband_w:0;
   if(this.cmd!=='discharge'){
-    if(grid<=s.start_import_w)return this.set('idle',0,'Leerlauf – kein relevanter Netzbezug');
+    if(grid<=s.start_import_w&&!(this.bFull&&e<-db))return this.set('idle',0,'Leerlauf – kein relevanter Netzbezug');
     if(maxD<=0&&this.pvLim)return this.set("idle",0,"PV-Reserve: keine PV übrig – Akku wird geschont");
     this.idle=0;this.prev=e;
-    return this.set('discharge',clamp(e,0,maxD),this.rs("Nulleinspeisung gestartet"));
+    var start=e+((this.bFull&&act!=null)?Math.max(0,act):0);
+    return this.set('discharge',Math.round(clamp(start,0,maxD)),this.rs("Nulleinspeisung gestartet"));
   }
-  var db=s.deadband_on?s.deadband_w:0;
   var sp=this.sp;
   if(Math.abs(e)>db){
     var kiDt=Math.min(s.ki*dt,0.8);
@@ -269,7 +269,7 @@ Controller.prototype.zero=function(s,grid,soc,minSoc,stopSoc,maxD,dt){
   }
   this.prev=e;
   sp=clamp(sp,0,maxD);
-  if(sp<=0&&s.idle_release_on){this.idle++;if(this.idle>=s.idle_cycles)return this.set("idle",0,this.rs("Kein Bedarf – Fernsteuerung freigegeben"));}
+  if(sp<=0&&s.idle_release_on&&!this.bFull){this.idle++;if(this.idle>=s.idle_cycles)return this.set("idle",0,this.rs("Kein Bedarf – Fernsteuerung freigegeben"));}
   else this.idle=0;
   return this.set("discharge",Math.round(sp),this.rs("Nulleinspeisung (PI)"));
 };

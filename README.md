@@ -30,7 +30,7 @@ Frostschutz → Manuell → Netzladen → Winter-Netzladen im Zeitfenster → Ü
 | PV-Reserve (Akku schonen) | optional (Standard: aus): ist die SoC-Reserve erreicht, entlädt der Akku erst wieder voll, wenn er über „PV-Reserve: voll entladen ab SoC“ (Standard 60 %) geladen ist. Bis dahin gibt das Gerät in der Nulleinspeisung höchstens PV − „Ladereserve“ (Standard 50 W) ab: der Akku wird nicht entladen, der Rest der PV lädt ihn – kein Pendeln an der Untergrenze. Die PV-Leistung („PV Leistung“ der Solakon-Integration) wird am Gerät automatisch gefunden; ohne PV-Wert gibt der Schonbetrieb nichts ab. Der Entladezyklus übersteht Neustarts. Verfahren nach Zone 2 der Integration „Solakon ONE Nulleinspeisung“ |
 | Totband verwenden | kleine Abweichungen werden nicht nachgeregelt |
 | Änderungsbegrenzung pro Zyklus | begrenzt Sprünge der Sollleistung |
-| Fernsteuerung im Leerlauf freigeben | bei Bedarf 0 gibt der Regler das Gerät wieder frei |
+| Fernsteuerung im Leerlauf freigeben | bei Bedarf 0 gibt der Regler das Gerät wieder frei (nicht bei vollem Akku) |
 | Manueller Modus | überschreibt alle Funktionen: gewählter Solakon-Modus mit fester Leistung; ohne gültigen SoC wird die Fernsteuerung freigegeben |
 
 ## Solakon-Modi
