@@ -142,7 +142,10 @@ Controller.prototype.maxSocUpd=function(s,soc){
 Controller.prototype.hoymilesUpd=function(s,gridRaw,act,pv){
   if(!s.hoymiles_on){this.hoyLimit=null;return;}
   var base=Math.min(s.hoy_base_w,s.hoy_max_w);
-  if(!this.bFull){this.hoyLimit=s.hoy_max_w;this.hoyFull=false;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;return;}
+  if(!this.bFull){
+    if(this.hoyFull||this.hoyLimit===null||!s.surplus_on){this.hoyLimit=s.hoy_max_w;this.hoyFull=false;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;}
+    this.hoymilesNotFull(s,gridRaw,act,pv);return;
+  }
   if(!this.hoyFull||this.hoyLimit===null){this.hoyFull=true;this.hoyLimit=base;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;}
   this.hoyLimit=Math.min(this.hoyLimit,s.hoy_max_w);
   this.hoySince++;
@@ -158,6 +161,21 @@ Controller.prototype.hoymilesUpd=function(s,gridRaw,act,pv){
   }else if(this.hoyLimit>base&&(this.hoyExp>=s.hoy_export_cycles||this.hoySince>=s.hoy_retry_cycles)){
     this.hoyLimit=Math.max(base,this.hoyLimit-step);this.hoyWait=interval;this.hoySince=0;
   }
+};
+// Port von Controller._hoymiles_not_full: Einspeisung trotz Überschussladen -> drosseln
+Controller.prototype.hoymilesNotFull=function(s,gridRaw,act,pv){
+  this.hoyExp=(this.sActive&&gridRaw<-s.hoy_export_w)?this.hoyExp+1:0;
+  var imp=gridRaw-s.target_grid_w;this.hoyImp=imp>20?this.hoyImp+1:0;
+  this.hoyLimit=Math.min(this.hoyLimit,s.hoy_max_w);
+  this.hoySince++;
+  if(this.hoyWait>0){this.hoyWait--;return;}
+  var draw=(act!=null&&pv!=null)?Math.max(0,act)-pv:0;
+  var miss=Math.max(draw,this.hoyImp>=12?imp:0),step=Math.max(0,s.hoy_step_w);
+  var interval=Math.max(1,Math.round(s.hoy_interval_cycles)),lim=this.hoyLimit;
+  if(miss>20&&lim<s.hoy_max_w)lim=Math.min(s.hoy_max_w,lim+Math.min(step,miss));
+  else if(this.hoyExp>=12)lim=Math.max(Math.min(s.hoy_base_w,s.hoy_max_w),lim-Math.max(step,-gridRaw));
+  else if(lim<s.hoy_max_w&&this.hoySince>=s.hoy_retry_cycles)lim=Math.min(s.hoy_max_w,lim+step);
+  if(lim!==this.hoyLimit){this.hoyLimit=lim;this.hoyWait=interval;this.hoySince=0;}
 };
 function wallboxShare(s,wb){return (s.wallbox_exclude_on&&wb!=null)?Math.max(0,wb-Math.max(0,s.wallbox_battery_w)):0;}
 Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){
@@ -200,17 +218,21 @@ Controller.prototype.surplus=function(s,grid,soc,act){
     else if(grid>=s.surplus_offset_w+s.surplus_hysteresis_w&&charging<s.surplus_min_w)end='kein Überschuss';
     if(end){this.sActive=false;this.cmd='idle';this.sp=0;this.idle=0;return null;}
     var sp=this.sp;
+    this.calm=Math.abs(charging-this.last)<=15?this.calm+1:0;this.last=charging;
+    if(this.calm>=3&&sp>0)this.bias=clamp(charging-sp,-150,150);
+    var exp=charging-this.bias;
     if(Math.abs(s.surplus_offset_w-grid)>(s.deadband_on?s.deadband_w:0)||sp>limit){
-      sp=charging+s.surplus_offset_w-grid;
-      if(charging<this.sp-15)sp=Math.min(sp,this.sp);
+      sp=exp+s.surplus_offset_w-grid;
+      if(exp<this.sp-15)sp=Math.min(sp,this.sp);
     }
     sp=clamp(sp,0,limit);if(sp<Math.min(s.surplus_min_w,limit))sp=0;
+    if(Math.abs(sp-this.sp)>15)this.calm=0;
     return this.set('charge',Math.round(sp),'Überschuss laden (AC)');
   }
   if(!can)return null;
   var own=Math.max(act,this.cmd==='discharge'?this.sp:0,0),sg=grid+own;
   if(sg>=Math.min(s.surplus_offset_w,0)-s.surplus_hysteresis_w)return null;
-  this.sActive=true;this.idle=0;this.prev=0;
+  this.sActive=true;this.bias=0;this.calm=0;this.last=charging;this.idle=0;this.prev=0;
   var sp0=clamp(s.surplus_offset_w-sg,0,limit);if(sp0<Math.min(s.surplus_min_w,limit))sp0=0;
   return this.set('charge',Math.round(sp0),'Überschuss laden gestartet');
 };

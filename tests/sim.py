@@ -199,6 +199,15 @@ assert c.surplus_active and d.command == CHARGE, d
 s4 = Settings(); s4.surplus_on = True; s4.grid_charge_on = True
 d, c, *_ = surplus_run(s4, 300, 900, 3, soc=40)
 assert d.reason.startswith("Netzladen") and not c.surplus_active, d
+# Gerät lädt dauerhaft mehr bzw. weniger als befohlen -> Netz trotzdem auf den Offset
+for bias in (80, -50):
+    c, imp, grids = Controller(), 0.0, []
+    for _ in range(120):
+        grids.append(imp - 600)
+        d = c.step(s, grids[-1], 50.0, time(12, 0), 5, actual_w=-imp)
+        t = max(0.0, d.power_w + bias) if d.command == CHARGE and d.power_w else 0.0
+        imp = t if t < imp else min(t, imp + 170)
+    assert max(abs(g + 30) for g in grids[-40:]) <= 20, (bias, grids[-40:])
 print("Überschuss laden OK")
 
 # 7d) PV-Reserve: nach der SoC-Reserve nur PV − Reserve abgeben, bis der Akku über die Zyklus-Schwelle lädt
@@ -370,6 +379,25 @@ assert pn.c.hoy_limit_w == sn.hoy_base_w, pn.c.hoy_limit_w
 # ... Auto lädt aus dem Netz, der Akku ist ausgenommen: der Hoymiles hilft mit
 pn = HoyPlant(sn); pn.run(300, 1000, 1500, 200, wallbox=4000)
 assert pn.c.hoy_limit_w >= 1000, pn.c.hoy_limit_w
+# #20: Akku nicht voll, nimmt aber nur 100 W an -> trotz Überschussladen Einspeisung -> Hoymiles drosseln
+def stuck_run(c, s, house, cycles, accept=100.0, hoy=920.0):
+    imp, grids = 0.0, []
+    for _ in range(cycles):
+        lim = c.hoy_limit_w if c.hoy_limit_w is not None else s.hoy_max_w
+        grid = house + imp - min(hoy, lim)
+        grids.append(grid)
+        d = c.step(s, grid, 88.0, time(12, 0), 5, actual_w=-imp, pv_w=1900)
+        imp = min(accept, d.power_w) if d.command == CHARGE else 0.0
+    return grids
+sk = Settings(); sk.hoymiles_on = True; sk.surplus_on = True
+ck = Controller(); g = stuck_run(ck, sk, 600, 10)
+assert ck.hoy_limit_w == sk.hoy_max_w, ck.hoy_limit_w                           # kurz (Hochfahren): nicht drosseln
+g = stuck_run(ck, sk, 600, 200)
+assert ck.hoy_limit_w < 920 and max(g[-40:]) <= 100 and min(g[-40:]) >= -sk.hoy_export_w - sk.hoy_step_w, (ck.hoy_limit_w, g[-40:])
+low = ck.hoy_limit_w; stuck_run(ck, sk, 1500, 100)
+assert ck.hoy_limit_w > low, (ck.hoy_limit_w, low)                              # Last steigt: wieder anheben
+sk.surplus_on = False; stuck_run(ck, sk, 600, 2)
+assert ck.hoy_limit_w == sk.hoy_max_w, ck.hoy_limit_w                           # ohne Überschussladen: volles Limit
 print("Hoymiles-Limit OK")
 
 # --- Akku zuerst -------------------------------------------------------------------------

@@ -12,7 +12,8 @@ auch dem manuellen Modus; der Coordinator prüft ihn vor step(). Priorität pro 
      die Zyklus-Schwelle geladen ist; bis dahin gibt das Gerät höchstens PV − Reserve ab.
      Optional wird die Wallbox-Leistung vorher aus dem Netzwert herausgerechnet (Akku lädt nicht ins Auto).
   5. sonst Leerlauf (Gerät läuft autonom)
-Unabhängig davon (jeden Zyklus): Hoymiles-Limit. Akku nicht voll → volle Leistung. Akku voll → Festwert;
+Unabhängig davon (jeden Zyklus): Hoymiles-Limit. Akku nicht voll → volle Leistung, außer es wird trotz
+Überschussladen weiter eingespeist (Akku nimmt nicht alles an) → schrittweise senken. Akku voll → Festwert;
 Reicht die PV des Solakon nicht und er würde den Akku anzapfen, oder bleibt Netzbezug übrig, hebt der Hoymiles
 sein Limit schrittweise an.
 """
@@ -28,9 +29,12 @@ DISCHARGE = "discharge"
 MAX_KI_DT = 0.8  # Schutz: ki*dt darf nie größer werden (Stabilität bei langen Intervallen)
 DEVICE_MAX_CHARGE_W = 1200.0  # AC-Ladegrenze des Solakon ONE
 RAMP_TOLERANCE_W = 15.0  # Ist-Ladeleistung so weit unter dem Sollwert = Gerät fährt noch hoch
+BIAS_CYCLES = 3  # so viele ruhige Zyklen, bis der Geräteversatz (Ist − Sollwert) gemessen wird
+BIAS_MAX_W = 150.0  # größere Abweichungen gelten nicht als Geräteversatz
 PV_PROBE_W = 50.0  # Akku voll + Wallbox: so viel über der gemessenen PV anfordern (PV ist dann abgeregelt)
 HOY_DRAW_TOL_W = 20.0  # Akku-Bezug (Abgabe − PV) bzw. Netzbezug darunter gilt als 0 → Hoymiles-Limit nicht anheben
 HOY_IMPORT_CYCLES = 12  # so lange muss Netzbezug anstehen, bis der Hoymiles anhebt (der Solakon hat Vorrang)
+HOY_SURPLUS_CYCLES = 12  # Einspeisung trotz Überschussladen: länger als das Hochfahren des Geräts (~35 s)
 PROBE_PAUSE_CYCLES = 12  # nach einer Probe, bei der die PV nicht mithielt, so viele Zyklen nicht erneut proben
 
 
@@ -165,6 +169,9 @@ class Controller:
         self.max_blocked = False  # Max-SoC erreicht (Laden gesperrt)
         self.wallbox_excluded_w = 0.0  # zuletzt aus dem Netzwert herausgerechnete Wallbox-Leistung
         self.surplus_active = False  # Überschuss-Lade-Session läuft
+        self.surplus_bias_w = 0.0  # gemessener Geräteversatz: Ist-Ladeleistung − Sollwert
+        self._surplus_calm = 0
+        self._surplus_last = 0.0  # Ist-Ladeleistung im letzten Zyklus
         self.surplus_full = False  # Ladeziel erreicht, Neustart erst unter Ziel − Hysterese
         self.surplus_headroom_w = 0.0  # so viel AC-Ladeleistung könnte der Akku noch zusätzlich aufnehmen
         self.pv_reserve_limited = False  # Entladung gerade auf PV − Reserve begrenzt
@@ -184,7 +191,7 @@ class Controller:
     ) -> None:
         """Hoymiles-Limit nachführen (setzt hoy_limit_w).
 
-        Akku nicht voll: volle Leistung. Akku voll: Festwert. Der Solakon regelt den Rest (Nulleinspeisung).
+        Akku nicht voll: volle Leistung, siehe _hoymiles_not_full. Akku voll: Festwert. Der Solakon regelt den Rest (Nulleinspeisung).
         Reicht seine PV nicht (Abgabe > PV, er würde den Akku anzapfen), hebt der Hoymiles sein Limit um
         je einen Schritt an; ebenso, wenn der Solakon den Netzbezug nicht selbst deckt (z. B. an seiner
         Leistungsgrenze) und er HOY_IMPORT_CYCLES lang ansteht. Zurück Richtung Festwert: bei dauernder
@@ -195,9 +202,11 @@ class Controller:
             return
         base = min(s.hoy_base_w, s.hoy_max_w)
         if not self.battery_full:
-            self.hoy_limit_w = s.hoy_max_w
-            self._hoy_was_full = False
-            self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = self._hoy_import_count = 0
+            if self._hoy_was_full or self.hoy_limit_w is None or not s.surplus_on:
+                self.hoy_limit_w = s.hoy_max_w
+                self._hoy_was_full = False
+                self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = self._hoy_import_count = 0
+            self._hoymiles_not_full(s, grid_raw, actual_w, pv_w)
             return
         if not self._hoy_was_full or self.hoy_limit_w is None:
             self._hoy_was_full = True  # gerade voll geworden: sofort auf den Festwert
@@ -229,6 +238,39 @@ class Controller:
         ):
             self.hoy_limit_w = max(base, self.hoy_limit_w - step)
             self._hoy_wait, self._hoy_since_raise = interval, 0  # Einspeise-Zähler bleibt: weiter senken, bis Ruhe
+
+    def _hoymiles_not_full(
+        self, s: Settings, grid_raw: float, actual_w: float | None, pv_w: float | None
+    ) -> None:
+        """Akku nicht voll: drosseln, wenn trotz Überschussladen dauerhaft eingespeist wird.
+
+        Gesenkt wird um die Einspeisung (mindestens eine Schrittweite), weil die Hoymiles-Leistung unbekannt
+        ist. Angehoben wird bei Netzbezug bzw. Akku-Bezug und versuchsweise nach hoy_retry_cycles.
+        """
+        # shortcut: Probe nur schrittweise (50 W je 60 Zyklen); schneller anheben, falls zu viel Ertrag verloren geht
+        exporting = self.surplus_active and grid_raw < -s.hoy_export_w
+        self._hoy_export_count = self._hoy_export_count + 1 if exporting else 0
+        grid_import = grid_raw - s.target_grid_w
+        self._hoy_import_count = self._hoy_import_count + 1 if grid_import > HOY_DRAW_TOL_W else 0
+        self.hoy_limit_w = min(self.hoy_limit_w, s.hoy_max_w)
+        self._hoy_since_raise += 1
+        if self._hoy_wait > 0:
+            self._hoy_wait -= 1
+            return
+        draw = max(0.0, actual_w) - pv_w if actual_w is not None and pv_w is not None else 0.0
+        missing = max(draw, grid_import if self._hoy_import_count >= HOY_IMPORT_CYCLES else 0.0)
+        step = max(0.0, s.hoy_step_w)
+        interval = max(1, round(s.hoy_interval_cycles))
+        limit = self.hoy_limit_w
+        if missing > HOY_DRAW_TOL_W and limit < s.hoy_max_w:
+            limit = min(s.hoy_max_w, limit + min(step, missing))
+        elif self._hoy_export_count >= HOY_SURPLUS_CYCLES:
+            limit = max(min(s.hoy_base_w, s.hoy_max_w), limit - max(step, -grid_raw))
+        elif limit < s.hoy_max_w and self._hoy_since_raise >= s.hoy_retry_cycles:
+            limit = min(s.hoy_max_w, limit + step)
+        if limit != self.hoy_limit_w:
+            self.hoy_limit_w = limit
+            self._hoy_wait, self._hoy_since_raise = interval, 0
 
     def update_pv_cycle(self, s: Settings, soc: float) -> bool:
         """Entladezyklus nachführen; True = volle Entladung erlaubt.
@@ -447,13 +489,22 @@ class Controller:
                 self.surplus_headroom_w = 0.0 if self.surplus_full else self.surplus_headroom_w
                 return None
             setpoint = self._setpoint
+            # Versatz nur bei ruhigem Gerät messen; sonst hebt sich "Ist + Offset − Netz" auf den alten Sollwert auf
+            calm = abs(charging - self._surplus_last) <= RAMP_TOLERANCE_W
+            self._surplus_calm = self._surplus_calm + 1 if calm else 0
+            self._surplus_last = charging
+            if self._surplus_calm >= BIAS_CYCLES and setpoint > 0.0:
+                self.surplus_bias_w = _clamp(charging - setpoint, -BIAS_MAX_W, BIAS_MAX_W)
+            expected = charging - self.surplus_bias_w  # Ist-Leistung, umgerechnet auf Sollwert-Maßstab
             if abs(s.surplus_offset_w - grid_w) > (s.deadband_w if s.deadband_on else 0.0) or setpoint > limit:
-                setpoint = charging + s.surplus_offset_w - grid_w
-                if charging < self._setpoint - RAMP_TOLERANCE_W:
+                setpoint = expected + s.surplus_offset_w - grid_w
+                if expected < self._setpoint - RAMP_TOLERANCE_W:
                     setpoint = min(setpoint, self._setpoint)  # Gerät fährt noch hoch: nur senken
             setpoint = _clamp(setpoint, 0.0, limit)
             if setpoint < min(s.surplus_min_w, limit):
                 setpoint = 0.0
+            if abs(setpoint - self._setpoint) > RAMP_TOLERANCE_W:
+                self._surplus_calm = 0  # neuer Sollwert: erst abwarten, bis das Gerät folgt
             return self._set(CHARGE, round(setpoint), "Überschuss laden (AC)")
 
         if not can_charge:
@@ -464,6 +515,7 @@ class Controller:
         if surplus_grid >= min(s.surplus_offset_w, 0.0) - s.surplus_hysteresis_w:
             return None
         self.surplus_active = True
+        self.surplus_bias_w, self._surplus_calm, self._surplus_last = 0.0, 0, charging
         self._idle_count = 0
         self._prev_error = 0.0
         setpoint = _clamp(s.surplus_offset_w - surplus_grid, 0.0, limit)

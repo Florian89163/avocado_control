@@ -166,6 +166,8 @@ Netzanschluss in den Akku (Modus *Solakon-Modus: Netzladen*, z. B. „Wechselric
 - **Stellwert ohne PI** (Verfahren der Integration „Solakon ONE Nulleinspeisung“):
   `Soll = Ist-Ladeleistung + Überschuss: Ziel-Netzwert − Netz`, begrenzt auf 0 … min(*Überschuss: max.
   Ladeleistung*, *Max. Ladeleistung*, 1200 W). Solange das Gerät noch hochfährt (~34 W/s), wird nur gesenkt.
+  Lädt das Gerät bei ruhigem Betrieb dauerhaft mehr oder weniger als befohlen (bis 150 W), misst der Regler diesen
+  Versatz und rechnet ihn aus der Ist-Ladeleistung heraus.
   Unter *Überschuss: Mindestleistung* wird 0 geschrieben.
 - **Ende**: Schalter aus, Ist-Leistung fehlt, Ladeziel erreicht (Softstop bzw. 100 %), oder
   Netz ≥ Ziel + Hysterese bei Ladeleistung unter der Mindestleistung → zurück zur Nulleinspeisung.
@@ -221,6 +223,10 @@ Konfigurieren-Dialog (z. B. `HM800/ctrl/limit/0`), Payload z. B. `600W` – abso
 Ziel: Der Avocado hat Vorrang und ist der feine Regler, der Hoymiles bekommt nur ein Limit (Festwert).
 
 - **Akku nicht voll:** Hoymiles-Limit = *volles Limit* (Standard 1200 W, = AC-Ladegrenze des Solakon). Avocado und Hoymiles laden zusammen.
+- **Akku nimmt nicht alles an** (noch nicht voll, Schalter *Überschuss laden* an): Wird während des Überschussladens
+  12 Zyklen lang mehr als die *Einspeise-Toleranz* eingespeist, wird das Limit um die Einspeisung gesenkt
+  (mindestens *Schrittweite*, nie unter den *Festwert*). Bei Netzbezug und alle *Rückweg-Probe* Zyklen geht es
+  schrittweise wieder hoch.
 - **Akku voll** (Softstop-Ziel bzw. 100 %, mit Hysterese): Limit sofort auf den **Festwert** (Standard 120 W).
   Den Rest regelt der Avocado per Nulleinspeisung, zuerst aus seiner eigenen PV.
 - **Reicht die Avocado-PV nicht** (Abgabe > PV, er würde den Akku anzapfen): Der Hoymiles hebt sein Limit
