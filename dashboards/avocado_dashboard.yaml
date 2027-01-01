@@ -333,7 +333,7 @@ views:
         {% set fest = states('number.avocado_hoy_base_w') | int(0) %}
         ### <ha-icon icon="mdi:solar-panel-large"></ha-icon> Hoymiles liefert {{ ist }} W
         {% if is_state('switch.avocado_hoymiles_on', 'on') %}
-        Limit **{{ lim }} W** – {% if lim >= voll %}volles Limit, der Akku kann noch laden{% elif lim <= fest %}Festwert, der Akku ist voll{% else %}angehoben, weil die Avocado-PV das Haus nicht deckt{% endif %}{% if state_attr('sensor.avocado_hoymiles_limit', 'simulation') %} (Simulation – nicht gesendet){% endif %}
+        Limit **{{ lim }} W** – {% if lim >= voll %}volles Limit, der Akku kann noch laden{% elif lim <= fest %}Festwert, der Akku ist (fast) voll{% else %}angehoben, weil die Avocado-PV das Haus nicht deckt{% endif %}{% if state_attr('sensor.avocado_hoymiles_limit', 'simulation') %} (Simulation – nicht gesendet){% endif %}
         {% else %}
         Regelung aus – der Regler setzt kein Limit.
         {% endif %}
@@ -478,9 +478,22 @@ views:
       - condition: state
         entity: switch.avocado_hoymiles_on
         state: 'on'
+    - type: tile
+      entity: number.avocado_hoy_throttle_soc
+      name: Drosseln ab Akkustand
+      icon: mdi:battery-high
+      features:
+      - type: numeric-input
+        style: buttons
+      grid_options:
+        columns: 12
+      visibility:
+      - condition: state
+        entity: switch.avocado_hoymiles_on
+        state: 'on'
     - type: markdown
       text_only: true
-      content: Akku kann laden → volles Limit. Akku voll → Festwert, reicht die Avocado-PV nicht, geht der Hoymiles schrittweise
+      content: Ab dem eingestellten Akkustand → Festwert. Darunter gilt, Akku kann laden → volles Limit. Akku voll → Festwert, reicht die Avocado-PV nicht, geht der Hoymiles schrittweise
         höher.
       visibility:
       - condition: state

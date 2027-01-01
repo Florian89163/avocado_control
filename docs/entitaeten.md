@@ -99,6 +99,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 |---|---|---|---|---|
 | `number.avocado_hoy_max_w` | Hoymiles: volles Limit | 100…2000 W | 1200 | Limit, solange der Akku laden kann (Freigabe-Wert) |
 | `number.avocado_hoy_base_w` | Hoymiles: Festwert bei vollem Akku | 0…600 W | 120 | Limit bei vollem Akku |
+| `number.avocado_hoy_throttle_soc` | Hoymiles: drosseln ab SoC | 50…100 % | 83 | ab diesem Akkustand Festwert (100 = aus) |
 | `number.avocado_hoy_step_w` | Hoymiles: Schrittweite | 10…200 W | 50 | Schritt beim Anheben/Absenken |
 | `number.avocado_hoy_interval_cycles` | Hoymiles: Abstand zwischen Änderungen | 1…10 Zyklen | 3 | Mindestabstand, der Hoymiles ist träge |
 | `number.avocado_hoy_retry_cycles` | Hoymiles: Rückweg-Probe nach | 10…300 Zyklen | 60 | so lange gehalten, dann ein Schritt Richtung Festwert |
