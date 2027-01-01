@@ -12,7 +12,8 @@ auch dem manuellen Modus; der Coordinator prüft ihn vor step(). Priorität pro 
      die Zyklus-Schwelle geladen ist; bis dahin gibt das Gerät höchstens PV − Reserve ab.
      Optional wird die Wallbox-Leistung vorher aus dem Netzwert herausgerechnet (Akku lädt nicht ins Auto).
   5. sonst Leerlauf (Gerät läuft autonom)
-Unabhängig davon (jeden Zyklus): Hoymiles-Limit. Akku nicht voll → volle Leistung. Akku voll → Festwert;
+Unabhängig davon (jeden Zyklus): Hoymiles-Limit. Akku nicht voll → volle Leistung, außer es wird trotz
+Überschussladen weiter eingespeist (Akku nimmt nicht alles an) → schrittweise senken. Akku voll → Festwert;
 Reicht die PV des Solakon nicht und er würde den Akku anzapfen, oder bleibt Netzbezug übrig, hebt der Hoymiles
 sein Limit schrittweise an.
 """
@@ -31,6 +32,7 @@ RAMP_TOLERANCE_W = 15.0  # Ist-Ladeleistung so weit unter dem Sollwert = Gerät 
 PV_PROBE_W = 50.0  # Akku voll + Wallbox: so viel über der gemessenen PV anfordern (PV ist dann abgeregelt)
 HOY_DRAW_TOL_W = 20.0  # Akku-Bezug (Abgabe − PV) bzw. Netzbezug darunter gilt als 0 → Hoymiles-Limit nicht anheben
 HOY_IMPORT_CYCLES = 12  # so lange muss Netzbezug anstehen, bis der Hoymiles anhebt (der Solakon hat Vorrang)
+HOY_SURPLUS_CYCLES = 12  # Einspeisung trotz Überschussladen: länger als das Hochfahren des Geräts (~35 s)
 PROBE_PAUSE_CYCLES = 12  # nach einer Probe, bei der die PV nicht mithielt, so viele Zyklen nicht erneut proben
 
 
@@ -184,7 +186,7 @@ class Controller:
     ) -> None:
         """Hoymiles-Limit nachführen (setzt hoy_limit_w).
 
-        Akku nicht voll: volle Leistung. Akku voll: Festwert. Der Solakon regelt den Rest (Nulleinspeisung).
+        Akku nicht voll: volle Leistung, siehe _hoymiles_not_full. Akku voll: Festwert. Der Solakon regelt den Rest (Nulleinspeisung).
         Reicht seine PV nicht (Abgabe > PV, er würde den Akku anzapfen), hebt der Hoymiles sein Limit um
         je einen Schritt an; ebenso, wenn der Solakon den Netzbezug nicht selbst deckt (z. B. an seiner
         Leistungsgrenze) und er HOY_IMPORT_CYCLES lang ansteht. Zurück Richtung Festwert: bei dauernder
@@ -195,9 +197,11 @@ class Controller:
             return
         base = min(s.hoy_base_w, s.hoy_max_w)
         if not self.battery_full:
-            self.hoy_limit_w = s.hoy_max_w
-            self._hoy_was_full = False
-            self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = self._hoy_import_count = 0
+            if self._hoy_was_full or self.hoy_limit_w is None or not s.surplus_on:
+                self.hoy_limit_w = s.hoy_max_w
+                self._hoy_was_full = False
+                self._hoy_wait = self._hoy_since_raise = self._hoy_export_count = self._hoy_import_count = 0
+            self._hoymiles_not_full(s, grid_raw, actual_w, pv_w)
             return
         if not self._hoy_was_full or self.hoy_limit_w is None:
             self._hoy_was_full = True  # gerade voll geworden: sofort auf den Festwert
@@ -229,6 +233,39 @@ class Controller:
         ):
             self.hoy_limit_w = max(base, self.hoy_limit_w - step)
             self._hoy_wait, self._hoy_since_raise = interval, 0  # Einspeise-Zähler bleibt: weiter senken, bis Ruhe
+
+    def _hoymiles_not_full(
+        self, s: Settings, grid_raw: float, actual_w: float | None, pv_w: float | None
+    ) -> None:
+        """Akku nicht voll: drosseln, wenn trotz Überschussladen dauerhaft eingespeist wird.
+
+        Gesenkt wird um die Einspeisung (mindestens eine Schrittweite), weil die Hoymiles-Leistung unbekannt
+        ist. Angehoben wird bei Netzbezug bzw. Akku-Bezug und versuchsweise nach hoy_retry_cycles.
+        """
+        # shortcut: Probe nur schrittweise (50 W je 60 Zyklen); schneller anheben, falls zu viel Ertrag verloren geht
+        exporting = self.surplus_active and grid_raw < -s.hoy_export_w
+        self._hoy_export_count = self._hoy_export_count + 1 if exporting else 0
+        grid_import = grid_raw - s.target_grid_w
+        self._hoy_import_count = self._hoy_import_count + 1 if grid_import > HOY_DRAW_TOL_W else 0
+        self.hoy_limit_w = min(self.hoy_limit_w, s.hoy_max_w)
+        self._hoy_since_raise += 1
+        if self._hoy_wait > 0:
+            self._hoy_wait -= 1
+            return
+        draw = max(0.0, actual_w) - pv_w if actual_w is not None and pv_w is not None else 0.0
+        missing = max(draw, grid_import if self._hoy_import_count >= HOY_IMPORT_CYCLES else 0.0)
+        step = max(0.0, s.hoy_step_w)
+        interval = max(1, round(s.hoy_interval_cycles))
+        limit = self.hoy_limit_w
+        if missing > HOY_DRAW_TOL_W and limit < s.hoy_max_w:
+            limit = min(s.hoy_max_w, limit + min(step, missing))
+        elif self._hoy_export_count >= HOY_SURPLUS_CYCLES:
+            limit = max(min(s.hoy_base_w, s.hoy_max_w), limit - max(step, -grid_raw))
+        elif limit < s.hoy_max_w and self._hoy_since_raise >= s.hoy_retry_cycles:
+            limit = min(s.hoy_max_w, limit + step)
+        if limit != self.hoy_limit_w:
+            self.hoy_limit_w = limit
+            self._hoy_wait, self._hoy_since_raise = interval, 0
 
     def update_pv_cycle(self, s: Settings, soc: float) -> bool:
         """Entladezyklus nachführen; True = volle Entladung erlaubt.

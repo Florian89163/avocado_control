@@ -142,7 +142,10 @@ Controller.prototype.maxSocUpd=function(s,soc){
 Controller.prototype.hoymilesUpd=function(s,gridRaw,act,pv){
   if(!s.hoymiles_on){this.hoyLimit=null;return;}
   var base=Math.min(s.hoy_base_w,s.hoy_max_w);
-  if(!this.bFull){this.hoyLimit=s.hoy_max_w;this.hoyFull=false;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;return;}
+  if(!this.bFull){
+    if(this.hoyFull||this.hoyLimit===null||!s.surplus_on){this.hoyLimit=s.hoy_max_w;this.hoyFull=false;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;}
+    this.hoymilesNotFull(s,gridRaw,act,pv);return;
+  }
   if(!this.hoyFull||this.hoyLimit===null){this.hoyFull=true;this.hoyLimit=base;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;}
   this.hoyLimit=Math.min(this.hoyLimit,s.hoy_max_w);
   this.hoySince++;
@@ -158,6 +161,21 @@ Controller.prototype.hoymilesUpd=function(s,gridRaw,act,pv){
   }else if(this.hoyLimit>base&&(this.hoyExp>=s.hoy_export_cycles||this.hoySince>=s.hoy_retry_cycles)){
     this.hoyLimit=Math.max(base,this.hoyLimit-step);this.hoyWait=interval;this.hoySince=0;
   }
+};
+// Port von Controller._hoymiles_not_full: Einspeisung trotz Überschussladen -> drosseln
+Controller.prototype.hoymilesNotFull=function(s,gridRaw,act,pv){
+  this.hoyExp=(this.sActive&&gridRaw<-s.hoy_export_w)?this.hoyExp+1:0;
+  var imp=gridRaw-s.target_grid_w;this.hoyImp=imp>20?this.hoyImp+1:0;
+  this.hoyLimit=Math.min(this.hoyLimit,s.hoy_max_w);
+  this.hoySince++;
+  if(this.hoyWait>0){this.hoyWait--;return;}
+  var draw=(act!=null&&pv!=null)?Math.max(0,act)-pv:0;
+  var miss=Math.max(draw,this.hoyImp>=12?imp:0),step=Math.max(0,s.hoy_step_w);
+  var interval=Math.max(1,Math.round(s.hoy_interval_cycles)),lim=this.hoyLimit;
+  if(miss>20&&lim<s.hoy_max_w)lim=Math.min(s.hoy_max_w,lim+Math.min(step,miss));
+  else if(this.hoyExp>=12)lim=Math.max(Math.min(s.hoy_base_w,s.hoy_max_w),lim-Math.max(step,-gridRaw));
+  else if(lim<s.hoy_max_w&&this.hoySince>=s.hoy_retry_cycles)lim=Math.min(s.hoy_max_w,lim+step);
+  if(lim!==this.hoyLimit){this.hoyLimit=lim;this.hoyWait=interval;this.hoySince=0;}
 };
 function wallboxShare(s,wb){return (s.wallbox_exclude_on&&wb!=null)?Math.max(0,wb-Math.max(0,s.wallbox_battery_w)):0;}
 Controller.prototype.step=function(s,grid,soc,hour,dt,wb,act,pv){

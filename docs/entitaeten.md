@@ -34,7 +34,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `switch.avocado_winter_grid_charge_on` | Winter: Netzladen im Zeitfenster | an | im Winter-Modus nachts bis Winter-Ziel-SoC laden |
 | `switch.avocado_frost_on` | Frostschutz | an | bei zu kalten Zellen Fernsteuerung freigeben, nicht laden |
 | `switch.avocado_surplus_on` | Überschuss laden (AC) | aus | Einspeisung per AC-Laden in den Akku holen |
-| `switch.avocado_hoymiles_on` | Hoymiles-Limit (Ahoy) | aus | Hoymiles per MQTT-Limit führen: Akku voll → Festwert, sonst voll |
+| `switch.avocado_hoymiles_on` | Hoymiles-Limit (Ahoy) | aus | Hoymiles per MQTT-Limit führen: Akku voll → Festwert, sonst voll (gedrosselt, wenn trotz Überschussladen eingespeist wird) |
 | `switch.avocado_wallbox_exclude_on` | Wallbox nicht aus dem Akku laden | an | Wallbox-Leistung vom Netzbezug abziehen |
 | `switch.avocado_wallbox_battery_first_on` | Wallbox: Solarstrom erst in den Akku | aus | Überschuss erst in den Akku, bei vollem Akku PV ans Auto |
 | `switch.avocado_manual_on` | Manueller Modus (überschreibt alles) | aus | fester Modus + feste Leistung |

@@ -71,6 +71,9 @@ def make_case():
     # Dauerhafter Netzbezug bei vollem Akku (Hoymiles-Anhebung): kommt in reinen Zufallswerten nicht vor
     grid = rng.uniform(0, 900)
     steps += [{"grid": grid, "soc": 100.0, "hour": 12.0, "wb": None, "act": 400.0, "pv": 400.0}] * 30
+    # Dauerhafte Einspeisung bei nicht vollem Akku (Hoymiles-Drosselung, #20), danach Netzbezug
+    for g, n in ((-rng.uniform(100, 900), 30), (rng.uniform(0, 900), 30)):
+        steps += [{"grid": g, "soc": 50.0, "hour": 12.0, "wb": None, "act": -50.0, "pv": 1500.0}] * n
     return s, steps
 
 
