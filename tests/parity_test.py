@@ -75,8 +75,8 @@ def make_case():
     # Dauerhafte Einspeisung bei nicht vollem Akku (Hoymiles-Drosselung, #20), danach Netzbezug
     for g, n in ((-rng.uniform(100, 900), 30), (rng.uniform(0, 900), 30)):
         steps += [{"grid": g, "soc": 50.0, "hour": 12.0, "wb": None, "act": -50.0, "pv": 1500.0}] * n
-    for g, n in ((rng.uniform(100, 900), 70), (-rng.uniform(100, 900), 15)):  # Drosselung ab SoC (#22)
-        steps += [{"grid": g, "soc": 90.0, "hour": 12.0, "wb": None, "act": 0.0, "pv": 1500.0}] * n
+    for g, n in ((rng.uniform(100, 900), 70), (-rng.uniform(100, 900), 15)):  # ab SoC wie Akku voll (#22)
+        steps += [{"grid": g, "soc": 90.0, "hour": 12.0, "wb": None, "act": 700.0, "pv": 400.0}] * n
     return s, steps
 
 

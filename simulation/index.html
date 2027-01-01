@@ -122,7 +122,7 @@ function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function inWindow(h,a,b){if(a===b)return false;if(a<b)return h>=a&&h<b;return h>=a||h<b;}
 
 function Controller(){this.pvCycle=null;this.reset();}
-Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;this.sActive=false;this.sFull=false;this.pvLim=false;this.pvCap=null;this.bFull=false;this.wbPv=0;this.pw=0;this.maxBlocked=false;this.hoyLimit=null;this.hoyFull=false;this.hoyThr=false;this.hoyHold=false;this.hoyWait=0;this.hoySince=0;this.hoyExp=0;this.hoyImp=0;};
+Controller.prototype.reset=function(){this.cmd='idle';this.sp=0;this.idle=0;this.blocked=false;this.done=false;this.prev=0;this.sActive=false;this.sFull=false;this.pvLim=false;this.pvCap=null;this.bFull=false;this.wbPv=0;this.pw=0;this.maxBlocked=false;this.hoyLimit=null;this.hoyFull=false;this.hoyThr=false;this.hoyWait=0;this.hoySince=0;this.hoyExp=0;this.hoyImp=0;};
 Controller.prototype.flow=function(){return this.cmd==='charge'?this.sp:this.cmd==='discharge'?-this.sp:0;};
 Controller.prototype.set=function(cmd,p,reason){this.cmd=cmd;this.sp=cmd==='idle'?0:p;return{cmd:cmd,p:Math.round(this.sp*10)/10,reason:reason};};
 // PV-Reserve – Port von Controller.update_pv_cycle: true = volle Entladung erlaubt
@@ -144,9 +144,7 @@ Controller.prototype.hoymilesUpd=function(s,gridRaw,act,pv,soc){
   var base=Math.min(s.hoy_base_w,s.hoy_max_w);
   if(soc>=s.hoy_throttle_soc)this.hoyThr=true;
   else if(soc<s.hoy_throttle_soc-2&&this.hoyThr){this.hoyThr=false;this.hoyLimit=null;}
-  if(!this.bFull&&this.hoyThr){this.hoymilesHold(s,gridRaw);return;}
-  this.hoyHold=false;
-  if(!this.bFull){
+  if(!(this.bFull||this.hoyThr)){
     if(this.hoyFull||this.hoyLimit===null||!s.surplus_on){this.hoyLimit=s.hoy_max_w;this.hoyFull=false;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;}
     this.hoymilesNotFull(s,gridRaw,act,pv);return;
   }
@@ -165,17 +163,6 @@ Controller.prototype.hoymilesUpd=function(s,gridRaw,act,pv,soc){
   }else if(this.hoyLimit>base&&(this.hoyExp>=s.hoy_export_cycles||this.hoySince>=s.hoy_retry_cycles)){
     this.hoyLimit=Math.max(base,this.hoyLimit-step);this.hoyWait=interval;this.hoySince=0;
   }
-};
-// Port von Controller._hoymiles_hold: Akku fast voll -> Festwert halten
-Controller.prototype.hoymilesHold=function(s,gridRaw){
-  var base=Math.min(s.hoy_base_w,s.hoy_max_w);
-  if(!this.hoyHold||this.hoyLimit===null){this.hoyHold=true;this.hoyFull=false;this.hoyLimit=base;this.hoyWait=this.hoySince=this.hoyExp=this.hoyImp=0;}
-  this.hoyImp=gridRaw-s.target_grid_w>20?this.hoyImp+1:0;
-  this.hoyExp=gridRaw<-s.hoy_export_w?this.hoyExp+1:0;
-  var lim=Math.min(this.hoyLimit,s.hoy_max_w);
-  if(this.hoyImp>=60){lim=Math.min(s.hoy_max_w,lim+300);this.hoyImp=0;}
-  else if(this.hoyExp>=12){lim=Math.max(base,lim-300);this.hoyExp=0;}
-  this.hoyLimit=lim;
 };
 // Port von Controller._hoymiles_not_full: Einspeisung trotz Überschussladen -> drosseln
 Controller.prototype.hoymilesNotFull=function(s,gridRaw,act,pv){

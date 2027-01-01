@@ -493,7 +493,7 @@ views:
         state: 'on'
     - type: markdown
       text_only: true
-      content: Ab dem eingestellten Akkustand → Festwert. Darunter gilt, Akku kann laden → volles Limit. Akku voll → Festwert, reicht die Avocado-PV nicht, geht der Hoymiles schrittweise
+      content: Ab dem eingestellten Akkustand → Festwert, reicht die Avocado-PV nicht, geht der Hoymiles schrittweise höher. Darunter gilt, Akku kann laden → volles Limit. Akku voll → Festwert, reicht die Avocado-PV nicht, geht der Hoymiles schrittweise
         höher.
       visibility:
       - condition: state

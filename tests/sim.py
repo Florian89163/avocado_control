@@ -358,14 +358,15 @@ assert pl3.c.hoy_limit_w is None, pl3.c.hoy_limit_w                            #
 # #22: ab 83 % fest auf dem Festwert, unter 81 % wieder voll; nur langer Netzbezug hebt an
 st = Settings(); st.hoymiles_on = True
 ct = Controller()
-def hoy(grid, soc, n=1):
+def hoy(grid, soc, n=1, out=0):
     for _ in range(n):
-        ct.step(st, grid, soc, time(12, 0), 5, actual_w=0, pv_w=1000)
+        ct.step(st, grid, soc, time(12, 0), 5, actual_w=out, pv_w=400)
     return ct.hoy_limit_w
 assert hoy(0, 82) == 1200 and hoy(0, 83) == 120 and hoy(0, 81) == 120 and hoy(0, 80.9) == 1200
-assert hoy(500, 85, 59) == 120 and hoy(500, 85) == 420 and hoy(0, 85, 100) == 420   # 5 min Bezug -> +300, dann ruhig
-assert hoy(-200, 85, 12) == 120                                                       # Einspeisung -> zurück
-assert hoy(0, 100) == 120 and hoy(0, 97) == 120 and hoy(0, 80) == 1200                # voll -> Schwelle -> frei
+assert hoy(0, 85, out=700) > 120                       # Akku würde angezapft (Abgabe > PV): Hoymiles hebt sofort an
+assert hoy(0, 85, 20, out=700) >= 420
+assert hoy(-300, 85, 100) == 120                       # Einspeisung -> zurück auf den Festwert
+assert hoy(0, 100) == 120 and hoy(0, 97) == 120 and hoy(0, 80) == 1200   # voll -> Schwelle -> frei
 c4 = Controller()
 c4.step(sh, 0.0, 100.0, time(12, 0), 5, actual_w=None, pv_w=None)
 assert c4.hoy_limit_w == sh.hoy_base_w
