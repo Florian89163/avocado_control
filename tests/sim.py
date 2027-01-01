@@ -441,6 +441,18 @@ s.frost_on, s.frost_resume_c = True, 0.0                       # Rückkehr-Schwe
 assert [c.update_frost(s, x) for x in (1.9, 1.0, 2.0)] == [True, True, False]
 print("Frostschutz OK")
 
+# 7c) #24: voller Akku -> nicht freigeben und auch bei Einspeisung übernehmen
+s = Settings(target_grid_w=-10.0, max_discharge_w=1200.0); c = Controller()
+d = c.step(s, -600, 100, t, actual_w=1070.0)
+assert d.command == DISCHARGE and d.power_w == 480, d  # Übernahme aus dem Leerlauf: Abgabe − Einspeisung
+for _ in range(50):
+    d = c.step(s, -600, 100, t, actual_w=0.0)
+assert d.command == DISCHARGE and d.power_w == 0, d  # keine Freigabe, solange voll
+for _ in range(10):
+    d = c.step(s, -600, 90, t, actual_w=0.0)
+assert d.command == IDLE, d  # nicht mehr voll: Freigabe wie bisher
+print("Voller Akku + Einspeisung OK")
+
 # 8) Settings-Serialisierung
 s = Settings()
 dct = s.to_dict()

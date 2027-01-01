@@ -436,7 +436,7 @@ class Controller:
             self.wallbox_pv_w = round(extra, 1)
         # Im Schonbetrieb erst eine Hysterese tiefer sperren: der SoC springt mit der Last um 1 %, sonst Pendeln
         stop_soc = min_soc - s.soc_hysteresis if pv_only else min_soc
-        return self._zero_export(s, grid_w, soc, min_soc, stop_soc, max_discharge, dt)
+        return self._zero_export(s, grid_w, soc, min_soc, stop_soc, max_discharge, dt, actual_w)
 
     # ------------------------------------------------------------------ Netzladen
     def _grid_charge(self, s: Settings, soc: float, target: float) -> Decision | None:
@@ -542,6 +542,7 @@ class Controller:
         stop_soc: float,
         max_discharge: float,
         dt: float,
+        actual_w: float | None,
     ) -> Decision:
         # War zuvor Netzladen aktiv, Batterieanteil aus der Messung herausrechnen.
         if self._cmd == CHARGE:
@@ -561,20 +562,25 @@ class Controller:
 
         error = grid_w - s.target_grid_w  # > 0: zu viel Bezug
 
+        deadband = s.deadband_w if s.deadband_on else 0.0
+
         if self._cmd != DISCHARGE:
-            if grid_w <= s.start_import_w:
+            # Voller Akku: autonom gibt das Gerät die ganze PV ab, deshalb auch bei Einspeisung übernehmen (#24)
+            if grid_w <= s.start_import_w and not (self.battery_full and error < -deadband):
                 return self._set(IDLE, 0.0, "Leerlauf – kein relevanter Netzbezug")
             if max_discharge <= 0.0 and self.pv_reserve_limited:
                 return self._set(IDLE, 0.0, "PV-Reserve: keine PV übrig – Akku wird geschont")
             self._idle_count = 0
             self._prev_error = error
+            start = error
+            if self.battery_full and actual_w is not None:
+                start += max(0.0, actual_w)  # von der aktuellen Abgabe aus regeln statt bei 0 zu beginnen
             return self._set(
-                DISCHARGE, _clamp(error, 0.0, max_discharge), self._reason("Nulleinspeisung gestartet")
+                DISCHARGE, round(_clamp(start, 0.0, max_discharge)), self._reason("Nulleinspeisung gestartet")
             )
 
         # PI-Regler in Geschwindigkeitsform (stoßfrei, Anti-Windup durch Begrenzung des Sollwerts):
         #   du = Kp * (e - e_alt) + Ki * dt * e
-        deadband = s.deadband_w if s.deadband_on else 0.0
         setpoint = self._setpoint
         if abs(error) > deadband:
             ki_dt = min(s.ki * dt, MAX_KI_DT)
@@ -585,7 +591,7 @@ class Controller:
         self._prev_error = error
         setpoint = _clamp(setpoint, 0.0, max_discharge)
 
-        if setpoint <= 0.0 and s.idle_release_on:
+        if setpoint <= 0.0 and s.idle_release_on and not self.battery_full:
             self._idle_count += 1
             if self._idle_count >= s.idle_cycles:
                 return self._set(IDLE, 0.0, self._reason("Kein Bedarf – Fernsteuerung freigegeben"))

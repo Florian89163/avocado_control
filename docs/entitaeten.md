@@ -40,7 +40,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | `switch.avocado_manual_on` | Manueller Modus (überschreibt alles) | aus | fester Modus + feste Leistung |
 | `switch.avocado_deadband_on` | Totband verwenden | an | kleine Abweichungen nicht nachregeln |
 | `switch.avocado_rate_limit_on` | Änderungsbegrenzung pro Zyklus | an | Sprünge des Sollwerts begrenzen |
-| `switch.avocado_idle_release_on` | Fernsteuerung im Leerlauf freigeben | an | bei dauerhaft 0 W Gerät freigeben |
+| `switch.avocado_idle_release_on` | Fernsteuerung im Leerlauf freigeben | an | bei dauerhaft 0 W Gerät freigeben (nicht bei vollem Akku) |
 
 **Attribute** (zur Diagnose):
 
@@ -58,7 +58,7 @@ Alle Schalter, Werte, Auswahlen und Zeiten werden gespeichert (`.storage/avocado
 | Entität | Name | Bereich | Std. | Erklärung |
 |---|---|---|---|---|
 | `number.avocado_target_grid_w` | Ziel-Netzwert (negativ = Einspeisung) | −200…200 W | 20 | Sollwert am Netzzähler; + = Puffer Bezug, − = leicht einspeisen |
-| `number.avocado_start_import_w` | Start-Schwelle Netzbezug | 0…300 W | 30 | aus dem Leerlauf erst ab diesem Bezug entladen |
+| `number.avocado_start_import_w` | Start-Schwelle Netzbezug | 0…300 W | 30 | aus dem Leerlauf erst ab diesem Bezug entladen (voller Akku: auch bei Einspeisung) |
 | `number.avocado_max_discharge_w` | Max. Entladeleistung | 0…1200 W | 800 | Obergrenze des Entlade-Sollwerts |
 | `number.avocado_deadband_w` | Totband | 0…100 W | 15 | ± Bereich ohne Nachregeln |
 | `number.avocado_kp` | Regler Kp (P-Anteil) | 0…1,5 | 0,3 | Reaktion auf Änderungen der Abweichung |
