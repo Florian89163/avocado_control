@@ -222,6 +222,8 @@ Konfigurieren-Dialog (z. B. `HM800/ctrl/limit/0`), Payload z. B. `600W` – abso
 
 Ziel: Der Avocado hat Vorrang und ist der feine Regler, der Hoymiles bekommt nur ein Limit (Festwert).
 
+- **Ab *drosseln ab SoC*** (Standard 83 %, zurück 2 % darunter, 100 % = aus): Es gilt schon dieselbe Regel wie bei
+  vollem Akku (Festwert, aber anheben, **bevor** der Akku angezapft wird). So hat der Avocado Vorrang.
 - **Akku nicht voll:** Hoymiles-Limit = *volles Limit* (Standard 1200 W, = AC-Ladegrenze des Solakon). Avocado und Hoymiles laden zusammen.
 - **Akku nimmt nicht alles an** (noch nicht voll, Schalter *Überschuss laden* an): Wird während des Überschussladens
   12 Zyklen lang mehr als die *Einspeise-Toleranz* eingespeist, wird das Limit um die Einspeisung gesenkt

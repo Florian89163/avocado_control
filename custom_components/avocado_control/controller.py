@@ -12,7 +12,8 @@ auch dem manuellen Modus; der Coordinator prüft ihn vor step(). Priorität pro 
      die Zyklus-Schwelle geladen ist; bis dahin gibt das Gerät höchstens PV − Reserve ab.
      Optional wird die Wallbox-Leistung vorher aus dem Netzwert herausgerechnet (Akku lädt nicht ins Auto).
   5. sonst Leerlauf (Gerät läuft autonom)
-Unabhängig davon (jeden Zyklus): Hoymiles-Limit. Akku nicht voll → volle Leistung, außer es wird trotz
+Unabhängig davon (jeden Zyklus): Hoymiles-Limit. Ab hoy_throttle_soc gilt dieselbe Regel wie bei vollem Akku,
+damit der Solakon Vorrang hat. Darunter: Akku nicht voll → volle Leistung, außer es wird trotz
 Überschussladen weiter eingespeist (Akku nimmt nicht alles an) → schrittweise senken. Akku voll → Festwert;
 Reicht die PV des Solakon nicht und er würde den Akku anzapfen, oder bleibt Netzbezug übrig, hebt der Hoymiles
 sein Limit schrittweise an.
@@ -35,6 +36,7 @@ PV_PROBE_W = 50.0  # Akku voll + Wallbox: so viel über der gemessenen PV anford
 HOY_DRAW_TOL_W = 20.0  # Akku-Bezug (Abgabe − PV) bzw. Netzbezug darunter gilt als 0 → Hoymiles-Limit nicht anheben
 HOY_IMPORT_CYCLES = 12  # so lange muss Netzbezug anstehen, bis der Hoymiles anhebt (der Solakon hat Vorrang)
 HOY_SURPLUS_CYCLES = 12  # Einspeisung trotz Überschussladen: länger als das Hochfahren des Geräts (~35 s)
+HOY_SOC_HYST = 2.0  # Akkustand-Drosselung: erst so weit unter der Schwelle wieder volles Limit
 PROBE_PAUSE_CYCLES = 12  # nach einer Probe, bei der die PV nicht mithielt, so viele Zyklen nicht erneut proben
 
 
@@ -82,7 +84,8 @@ class Settings:
     pv_reserve_w: float = 50.0  # so viel PV bleibt im Schonbetrieb für den Akku
     # --- Hoymiles-Limit (Ahoy-DTU) -------------------------------------------
     hoy_max_w: float = 1200.0  # volles Limit = AC-Ladegrenze des Solakon, solange der Akku laden kann
-    hoy_base_w: float = 120.0  # Festwert bei vollem Akku
+    hoy_base_w: float = 120.0  # Festwert bei vollem Akku und ab hoy_throttle_soc
+    hoy_throttle_soc: float = 83.0  # ab diesem SoC auf den Festwert drosseln (100 = aus)
     hoy_step_w: float = 50.0  # Schrittweite beim Anheben/Absenken
     hoy_interval_cycles: float = 3.0  # Mindestabstand zwischen zwei Limit-Änderungen (Hoymiles ist träge)
     hoy_retry_cycles: float = 60.0  # so lange gehalten, dann versuchsweise einen Schritt zurück Richtung Festwert
@@ -181,17 +184,19 @@ class Controller:
         self._probe_wait = 0
         self.hoy_limit_w: float | None = None  # gewünschtes Hoymiles-Limit (None = Funktion aus / unbekannt)
         self._hoy_was_full = False
+        self.hoy_throttled = False  # Akkustand über der Schwelle (mit Hysterese)
         self._hoy_wait = 0  # Zyklen bis zur nächsten erlaubten Änderung
         self._hoy_since_raise = 0
         self._hoy_export_count = 0
         self._hoy_import_count = 0
 
     def update_hoymiles(
-        self, s: Settings, grid_raw: float, actual_w: float | None, pv_w: float | None
+        self, s: Settings, grid_raw: float, actual_w: float | None, pv_w: float | None, soc: float
     ) -> None:
         """Hoymiles-Limit nachführen (setzt hoy_limit_w).
 
-        Akku nicht voll: volle Leistung, siehe _hoymiles_not_full. Akku voll: Festwert. Der Solakon regelt den Rest (Nulleinspeisung).
+        Akku nicht voll: volle Leistung, siehe _hoymiles_not_full. Akku voll oder ab hoy_throttle_soc: Festwert,
+        der Solakon regelt den Rest (Nulleinspeisung).
         Reicht seine PV nicht (Abgabe > PV, er würde den Akku anzapfen), hebt der Hoymiles sein Limit um
         je einen Schritt an; ebenso, wenn der Solakon den Netzbezug nicht selbst deckt (z. B. an seiner
         Leistungsgrenze) und er HOY_IMPORT_CYCLES lang ansteht. Zurück Richtung Festwert: bei dauernder
@@ -201,7 +206,11 @@ class Controller:
             self.hoy_limit_w = None
             return
         base = min(s.hoy_base_w, s.hoy_max_w)
-        if not self.battery_full:
+        if soc >= s.hoy_throttle_soc:
+            self.hoy_throttled = True
+        elif soc < s.hoy_throttle_soc - HOY_SOC_HYST and self.hoy_throttled:
+            self.hoy_throttled, self.hoy_limit_w = False, None  # None: unten sofort wieder volles Limit
+        if not (self.battery_full or self.hoy_throttled):
             if self._hoy_was_full or self.hoy_limit_w is None or not s.surplus_on:
                 self.hoy_limit_w = s.hoy_max_w
                 self._hoy_was_full = False
@@ -358,7 +367,7 @@ class Controller:
         elif soc >= full_target:
             self.battery_full = True
         battery_first = s.wallbox_battery_first_on and self.wallbox_excluded_w > 0.0
-        self.update_hoymiles(s, grid_raw, actual_w, pv_w)
+        self.update_hoymiles(s, grid_raw, actual_w, pv_w, soc)
         if s.grid_charge_on:
             d = self._grid_charge(s, soc, s.grid_charge_target_soc)
             if d:

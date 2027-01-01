@@ -56,3 +56,4 @@ Priorität pro Zyklus: **Frostschutz** → **Manuell** → **Netzladen** → **W
 | 1.2.0 | Frostschutz: unter 2 °C an der kältesten Zelle Fernsteuerung freigeben und nicht laden, ab 5 °C wieder regeln (Standard an) |
 | 1.3.0 | Neuer Sensor *Netzladen: Energie* (kWh), zählt nur gezieltes Netzladen |
 | 1.3.1 | Überschuss laden gleicht aus, wenn das Gerät mehr oder weniger lädt als befohlen (Regelabweichung nutzt dabei den Überschuss-Zielwert); Hoymiles wird auch bei nicht vollem Akku gedrosselt, wenn trotz Überschussladen eingespeist wird |
+| 1.4.0 | Neue Einstellung *Hoymiles: drosseln ab SoC* (Standard 83 %), damit der Avocado Vorrang hat |

@@ -54,6 +54,7 @@ def make_case():
     s.max_soc = rng.choice([80.0, 90.0, 95.0, 100.0])
     s.hoy_base_w = rng.choice([0.0, 120.0, 300.0])
     s.hoy_step_w = rng.choice([20.0, 50.0])
+    s.hoy_throttle_soc = rng.choice([60.0, 83.0, 100.0])
     s.target_grid_w = rng.choice([-30.0, 0.0, 20.0])
     s.wallbox_battery_w = rng.choice([0.0, 200.0])
     steps = []
@@ -74,6 +75,8 @@ def make_case():
     # Dauerhafte Einspeisung bei nicht vollem Akku (Hoymiles-Drosselung, #20), danach Netzbezug
     for g, n in ((-rng.uniform(100, 900), 30), (rng.uniform(0, 900), 30)):
         steps += [{"grid": g, "soc": 50.0, "hour": 12.0, "wb": None, "act": -50.0, "pv": 1500.0}] * n
+    for g, n in ((rng.uniform(100, 900), 70), (-rng.uniform(100, 900), 15)):  # ab SoC wie Akku voll (#22)
+        steps += [{"grid": g, "soc": 90.0, "hour": 12.0, "wb": None, "act": 700.0, "pv": 400.0}] * n
     return s, steps
 
 

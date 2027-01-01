@@ -54,6 +54,7 @@ SPECS = (
     # Hoymiles-Limit (Ahoy)
     Spec("hoy_max_w", "Hoymiles: volles Limit", 100, 2000, 10, W),
     Spec("hoy_base_w", "Hoymiles: Festwert bei vollem Akku", 0, 600, 10, W),
+    Spec("hoy_throttle_soc", "Hoymiles: drosseln ab SoC", 50, 100, 1, PERCENTAGE),
     Spec("hoy_step_w", "Hoymiles: Schrittweite", 10, 200, 10, W),
     Spec("hoy_interval_cycles", "Hoymiles: Abstand zwischen Änderungen (Zyklen)", 1, 10, 1, None),
     Spec("hoy_retry_cycles", "Hoymiles: Rückweg-Probe nach (Zyklen)", 10, 300, 10, None),

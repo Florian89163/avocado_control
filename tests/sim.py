@@ -355,6 +355,18 @@ pl.run(300, 1000, 400, 5, soc=80)
 assert pl.c.hoy_limit_w == sh.hoy_max_w, pl.c.hoy_limit_w                      # wieder lade-bar: zurück auf voll
 off = Settings(); pl3 = HoyPlant(off); pl3.run(300, 1000, 400, 20)
 assert pl3.c.hoy_limit_w is None, pl3.c.hoy_limit_w                            # Schalter aus: kein Limit
+# #22: ab 83 % fest auf dem Festwert, unter 81 % wieder voll; nur langer Netzbezug hebt an
+st = Settings(); st.hoymiles_on = True
+ct = Controller()
+def hoy(grid, soc, n=1, out=0):
+    for _ in range(n):
+        ct.step(st, grid, soc, time(12, 0), 5, actual_w=out, pv_w=400)
+    return ct.hoy_limit_w
+assert hoy(0, 82) == 1200 and hoy(0, 83) == 120 and hoy(0, 81) == 120 and hoy(0, 80.9) == 1200
+assert hoy(0, 85, out=700) > 120                       # Akku würde angezapft (Abgabe > PV): Hoymiles hebt sofort an
+assert hoy(0, 85, 20, out=700) >= 420
+assert hoy(-300, 85, 100) == 120                       # Einspeisung -> zurück auf den Festwert
+assert hoy(0, 100) == 120 and hoy(0, 97) == 120 and hoy(0, 80) == 1200   # voll -> Schwelle -> frei
 c4 = Controller()
 c4.step(sh, 0.0, 100.0, time(12, 0), 5, actual_w=None, pv_w=None)
 assert c4.hoy_limit_w == sh.hoy_base_w
@@ -389,7 +401,7 @@ def stuck_run(c, s, house, cycles, accept=100.0, hoy=920.0):
         d = c.step(s, grid, 88.0, time(12, 0), 5, actual_w=-imp, pv_w=1900)
         imp = min(accept, d.power_w) if d.command == CHARGE else 0.0
     return grids
-sk = Settings(); sk.hoymiles_on = True; sk.surplus_on = True
+sk = Settings(); sk.hoymiles_on = True; sk.surplus_on = True; sk.hoy_throttle_soc = 100
 ck = Controller(); g = stuck_run(ck, sk, 600, 10)
 assert ck.hoy_limit_w == sk.hoy_max_w, ck.hoy_limit_w                           # kurz (Hochfahren): nicht drosseln
 g = stuck_run(ck, sk, 600, 200)
